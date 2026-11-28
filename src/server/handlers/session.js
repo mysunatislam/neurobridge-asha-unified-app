@@ -132,8 +132,12 @@ export default async function handler(req, res) {
           await webpush.sendNotification(
             subscription,
             JSON.stringify({
-              title: "Asha · new request",
-              body: "Open your caregiver dashboard to see the request.",
+              title: ["breathing", "stillness"].includes(ev.kind)
+                ? "Asha · breathing monitor alert"
+                : "Asha · new request",
+              body: ["breathing", "stillness"].includes(ev.kind)
+                ? "Please check on the patient now. Open your caregiver dashboard for details."
+                : "Open your caregiver dashboard to see the request.",
               tag: id,
               url: "/care",
             }),

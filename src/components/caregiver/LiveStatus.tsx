@@ -8,6 +8,7 @@ const MODULE: Record<string, string> = {
   senseassist: "SenseAssist",
   vitalsense: "VitalSense",
   posture: "Posture",
+  breathing: "Breathing",
 };
 
 export function LiveStatus({ status, online }: { status: PatientStatus | null; online: boolean }) {
@@ -19,6 +20,7 @@ export function LiveStatus({ status, online }: { status: PatientStatus | null; o
         <Stat label="Face" value={status.face && online ? "Tracked" : "—"} />
         <Stat label="Posture" value={(online && status.posture) || "—"} />
         <Stat label="Pulse estimate" value={online && status.bpm ? status.bpm : "—"} unit={online && status.bpm ? "bpm" : undefined} hint="Camera estimate" />
+        {online && status.breathing ? <Stat label="Breathing estimate" value={status.breathing} unit="/min" hint="Breathing monitor" /> : null}
       </div>
       <p className="mt-3 text-xs text-muted">
         Last update {new Date(status.at).toLocaleTimeString([], { timeStyle: "short" })} · {MODULE[status.module] ?? status.module} ·{" "}
