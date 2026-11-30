@@ -21,7 +21,7 @@ export default function PrivacyPage() {
           <li>You do not need an account. Asha does not ask for your name, email or phone number to use it.</li>
           <li>Text is sent to an AI service only after you turn on cloud assistance, and only the message you send.</li>
           <li>A caregiver sees your requests only after you link with them using a private link or code.</li>
-          <li>We do not sell data, show ads or use analytics trackers.</li>
+          <li>We do not sell data or show ads. We count page visits without cookies, and the counts cannot identify you.</li>
         </ul>
       </LegalSection>
 
@@ -62,6 +62,12 @@ export default function PrivacyPage() {
             weather directly. Your location is not sent to our server.
           </li>
           <li>
+            <strong>Visit counts.</strong> To learn which screens help people, we use Vercel Web Analytics. It sets no
+            cookies and stores no IP address. It receives only the page path (with link codes and patient ids
+            removed), the referring site, and the browser, device type and country. Nothing you type, say or record is
+            included.
+          </li>
+          <li>
             <strong>Speech input.</strong> If you use the browser&apos;s own speech recognition, your browser may send audio
             to its maker (for example Google or Apple). Asha tells you before it starts.
           </li>
@@ -72,7 +78,8 @@ export default function PrivacyPage() {
         <p>
           Connections use HTTPS. Care and clinic links work like passwords: the server keeps only a hash of each token,
           and anyone with the full link can open it, so share it only with people you trust. Requests are rate-limited to
-          prevent abuse. No system is perfectly secure; tell us at once if you think a link has leaked and we will
+          prevent abuse. Our host keeps short-lived technical logs of requests and errors so we can fix problems; our
+          code never writes what you type into them. No system is perfectly secure; tell us at once if you think a link has leaked and we will
           revoke it.
         </p>
       </LegalSection>
