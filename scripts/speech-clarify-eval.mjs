@@ -6,13 +6,15 @@
 // Reports: top-1 (candidate matches), top-3 (candidate or an alternative), kept-clear (already
 // clear phrases left alone), valid JSON, and median time, per language.
 import { writeFile } from "node:fs/promises";
-import { createLlmProvider } from "../src/server/lib/llm-provider.js";
 import { createAshaOrchestrator } from "../src/server/lib/asha-orchestrator.js";
 import { SPEECH_CASES } from "./speech-clarify-cases.mjs";
 
 const arg = (n, d) => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] : d; };
 const out = arg("--out", null);
-const provider = createLlmProvider();
+// Ollama alone needs no cloud packages, so load only its provider for an offline run.
+const provider = String(process.env.ASHA_LLM_PROVIDER).toLowerCase() === "ollama"
+  ? (await import("../src/server/lib/ollama-provider.js")).createOllamaProvider({ env: process.env })
+  : (await import("../src/server/lib/llm-provider.js")).createLlmProvider();
 const asha = createAshaOrchestrator({ provider });
 const rows = [];
 for (const c of SPEECH_CASES) {
