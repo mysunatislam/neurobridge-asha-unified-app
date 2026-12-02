@@ -13,7 +13,7 @@ import { checkDimensions, checkFile, errorText, fitWithin } from "@/features/nut
 import { answer as answerItem, applicable, back as backItem, describeAnswer, newItem, nextQuestion, progress as itemProgress, reopen } from "@/features/nutrition/interview.js";
 import { QuestionCard } from "@/features/nutrition/QuestionCard";
 import { Assumptions, ItemCard, MealSummary } from "@/features/nutrition/Results";
-import { recognisedFrom, StabilityTracker, suggestionsFrom } from "@/features/nutrition/scan.js";
+import { alsoOnPlate, recognisedFrom, StabilityTracker, suggestionsFrom } from "@/features/nutrition/scan.js";
 import { NutritionFlow } from "@/features/nutrition/state.js";
 import { nutritionStore, useNutrition, type MealLog } from "@/features/nutrition/store";
 import { pilotLog } from "@/features/pilot/log";
@@ -935,6 +935,22 @@ function FoodReview({ lang, photo, still, items, method, onRemove, onAdd, onNext
           ))}
           {!items.length && <li className="text-muted">{tx(lang, "No foods yet. Add them below.", "এখনো কোনো খাবার নেই। নিচে যোগ করুন।")}</li>}
         </ul>
+        {method !== "manual" && (() => {
+          const also = alsoOnPlate(still?.vision?.categories, items.map((i) => i.dishId)) as string[];
+          return also.length ? (
+            <div className="mt-4" data-testid="nutrition-also">
+              <h3 className="text-sm font-medium text-ink">{tx(lang, "Also on the plate?", "প্লেটে আরও আছে?")}</h3>
+              <p className="text-xs text-muted">{tx(lang, "Camera guesses for mixed plates (experimental). Tap only the ones you see.", "মিশ্র প্লেটের জন্য ক্যামেরার অনুমান (পরীক্ষামূলক)। যা দেখছেন শুধু সেগুলো চাপুন।")}</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {also.map((id) => (
+                  <button key={id} type="button" onClick={() => onAdd(id)} className="min-h-12 rounded-full bg-amber-50 px-4 py-2 font-medium text-ink ring-1 ring-amber-300 hover:bg-amber-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand" data-dish={id}>
+                    + {L(lang, DISH[id])}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null;
+        })()}
         <h3 className="mt-4 text-sm font-medium text-ink">{tx(lang, "Add a food", "খাবার যোগ করুন")}</h3>
         <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4" data-testid="nutrition-add">
           {ADDABLE.map((id) => (

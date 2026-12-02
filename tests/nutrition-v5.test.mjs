@@ -6,7 +6,7 @@ import { DISHES, FOOD_RECORDS, FOOD_VISION, getRecord, NUTRIENT_KEYS, PORTIONS, 
 import { approx, estimateItem, estimateMeal, formatValue, spoonGrams } from "../src/features/nutrition/engine.js";
 import { checkDimensions, checkFile, fitWithin, sniffImageType } from "../src/features/nutrition/image.js";
 import { answer, applicable, back, nextQuestion, newItem, progress, questionsFor, reopen, storageTips, validAnswer } from "../src/features/nutrition/interview.js";
-import { readSample, recognisedFrom, SCAN_RULE, StabilityTracker, suggestionsFrom } from "../src/features/nutrition/scan.js";
+import { alsoOnPlate, readSample, recognisedFrom, SCAN_RULE, StabilityTracker, suggestionsFrom } from "../src/features/nutrition/scan.js";
 import { canGo, NutritionFlow, TRANSITIONS } from "../src/features/nutrition/state.js";
 
 const close = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) < eps, `${a} ≈ ${b}`);
@@ -372,4 +372,13 @@ test("fruit added for the camera: USDA SR Legacy values and whole-fruit weights 
   const mango = estimateItem(fill("mango", [["size", { choice: "whole" }], ["count", { choice: "1" }]]));
   close(mango.nutrients.kcal.min, (336 * 60) / 100);
   assert.deepEqual(searchFoods("peyara").map((x) => x.id), ["guava-raw"]);
+});
+
+test("mixed plates: one-tap chips for record foods among the top three, never auto-added", () => {
+  const cats = [{ label: "curry", score: 0.55 }, { label: "rice", score: 0.3 }, { label: "dal", score: 0.08 }, { label: "tomato", score: 0.04 }];
+  assert.deepEqual(alsoOnPlate(cats), ["rice", "dal"]);
+  assert.deepEqual(alsoOnPlate(cats, ["rice"]), ["dal"]);
+  assert.deepEqual(alsoOnPlate([{ label: "not_food", score: 0.9 }, { label: "rice", score: 0.02 }]), []);
+  assert.deepEqual(alsoOnPlate([{ label: "pizza", score: 0.6 }, { label: "noodles", score: 0.2 }]), []);
+  assert.deepEqual(suggestionsFrom(cats), []);
 });

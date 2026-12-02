@@ -121,6 +121,19 @@ What this means: noise averaging and head pose help, but the calibration's error
 that changes with each person and head position. Getting 6 or 9 tiles to most people needs a learned
 appearance-based gaze model, or a live check on real users with the dwell the app uses.
 
+### A learned gaze model (2026-12-02)
+
+`scripts/validation/gaze-learned.mjs`, run on the project laptop on the same landmarks (numbers only left it). A small neural network (two hidden layers of 32, plain JavaScript, small enough for a phone) reads 89 numbers: both eyes' outlines and irises in each eye's own frame, plus head yaw, pitch and position. For each of the 15 people it was trained on the other 14 only (3,337–3,409 photos), then scored with the same protocol. Settings were fixed before the first run and not tuned.
+
+| Model | Error, all 15 people (mean) | 9-tile right | 6-tile | 2 halves | 6-tile, averaged (avg3) | Boards offered |
+| --- | --- | --- | --- | --- | --- | --- |
+| Reference: ridge on eye features + head pose and position | 0.178 | 51.9% | 66.7% | 94.9% | 73.2% | 2 tiles: 6 |
+| Learned model alone, no calibration | 0.223 | 46.3% | 59.7% | 93.4% | 70.3% | 2 tiles: 1 |
+| Learned model + calibration | 0.185 | 51.0% | 66.0% | 93.5% | 73.2% | 2 tiles: 5, 6 tiles: 1 |
+| Learned model + calibration + head pose | **0.174** | **52.8%** | **68.0%** | 94.5% | **80.7%** | 2 tiles: 6 |
+
+What this says: a model trained on other people, with no calibration, is worse than calibrating each person. Used as a starting point for calibration it is about level on single photos (0.174 against 0.178) and better on averaged ones (6 tiles right 81% against 73%), but it gives nobody a 9-tile board and only one person a 6-tile board in one variant. The gain is too small to change the app, so the app keeps its calibration. A bigger step needs an appearance model trained on eye images (the photos themselves, not landmarks), which is more than 15 people and a phone can support today, or real-use data from the pilot log with the app's own 1.1 s dwell.
+
 ## Blinks (Eyeblink8, TalkingFace)
 
 9 videos at 30 frames per second (8 Eyeblink8, 1 TalkingFace), 76,356 frames, 42.3 minutes, 469

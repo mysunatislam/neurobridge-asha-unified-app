@@ -48,6 +48,18 @@ The `/ai` page draws the median and 95th-percentile reply times as a chart ([`pu
 6. **Citations are weak.** Only 1 of the 8 answers about the app cited a source (gemma2, in Bangla). The local models answer these questions, but the citation rule needs work before they can be trusted for them.
 7. **Reply wording can overstate what happens.** In a later test of the same setup through a tunnel, qwen2.5 answered "I need water please" with "I will check if water is available and provide it if possible", and its Bangla reply to a food request did not mention food. The request itself was right both times. Since then, whenever a request is proposed, Asha replaces the model's wording with its own fixed sentence in the patient's language, saying it can ask the caregiver and that nothing is sent until the patient presses the button (`proposalReply`, with tests). The numbers above are from before that change.
 
+## Speech clarification test (2026-12-02)
+
+`scripts/speech-clarify-cases.mjs` holds 40 unclear-speech cases written by the team (24 English, 15 Bangla, 1 mixed): 34 slurred or misheard requests with the meant phrase, and 6 phrases that are already clear and should be left alone. `scripts/speech-clarify-eval.mjs` runs them through the app's own orchestrator (same prompt, retrieval and JSON checks). Run on the project laptop with Ollama, offline. "Change nothing" is the score of simply repeating what was heard.
+
+| Model (local) | Top-1 right, all | English | Bangla | Top-3 | Clear phrases left alone | Valid JSON | Median time |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Change nothing (baseline) | 0.088 | 0.00 | 0.231 | – | – | – | – |
+| qwen2.5:1.5b | 0.147 | 0.15 | 0.154 | 0.176 | 83% | 100% | 2.5 s |
+| gemma2:2b | 0.265 | 0.35 | 0.154 | 0.294 | 50% | 100% | 10.6 s |
+
+What this shows: small local models are not good enough to clarify unclear speech. The better one gets about one English case in three, is slow, and "corrects" half of the phrases that were already clear. In Bangla both do worse than leaving the words alone. This supports how the app works today: a clarification is only ever a suggestion the person confirms, and confirmed phrases are kept so the next guess uses that person's own speech. The cloud speech model has not yet been scored on this set; it is the next run, along with real, consented recordings.
+
 ## Limits
 
 This is one run on one laptop with little free memory, and 14 cases written by the team. It shows which model to use by default. It does not show accuracy for real patients. The speech set has only 3 cases.
