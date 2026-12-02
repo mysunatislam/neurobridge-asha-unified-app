@@ -26,6 +26,8 @@ export type PatientStatus = {
   posture: string;
   activity: string;
   bpm: number | null;
+  /** Breathing monitor estimate, breaths/min, when the Breathing page is open. */
+  breathing?: number | null;
   calibrated: boolean;
   at: string;
 };
