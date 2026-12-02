@@ -6,6 +6,7 @@ import { CloseIcon, MenuIcon, SwapIcon } from "@/components/ui/icons";
 import { titleFor } from "@/features/dashboard/nav";
 import { sessionStore } from "@/features/session/store";
 import type { Role } from "@/features/session/types";
+import { SafetyNotice } from "./SafetyNotice";
 import { Sidebar } from "./Sidebar";
 
 /** Sidebar + top bar frame shared by patient and caregiver dashboards. */
@@ -77,6 +78,7 @@ export function DashboardShell({
           </div>
         </header>
         <main id="dashboard-main" className="mx-auto w-full max-w-[1200px] flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+          <SafetyNotice role={role} />
           {children}
         </main>
       </div>

@@ -78,6 +78,12 @@ export default function PatientSettings() {
               description="Asha asks if you need help after a sustained change in posture or expression."
             />
           </div>
+          <p className="mt-3 text-sm text-muted">
+            What is shared and with whom:{" "}
+            <a href="/privacy" className="text-brand underline">Privacy</a> ·{" "}
+            <a href="/terms" className="text-brand underline">Terms</a> ·{" "}
+            <a href="/disclaimer" className="text-brand underline">Medical disclaimer</a>
+          </p>
         </Panel>
 
         <Panel title="Caregiver connection" className="lg:col-span-2">

@@ -1,26 +1,75 @@
 const CACHE = "asha-live-v1";
+// App shell for offline use: hashed Next.js build files and the pages someone has opened.
+// Pages are static shells (records live in the browser, never in the HTML), and API responses
+// are never cached.
+const SHELL_CACHE = "asha-shell-v1";
+const OFFLINE_PAGE = "/offline.html";
+const SHELL_PAGES = /^\/(dashboard(\/.*)?|privacy|terms|disclaimer)?$/;
 const EVERYDAY_CACHE = 'asha-everyday-v1';
 const EVERYDAY_ASSETS = ['/everyday.html', '/app/everyday/main.js', '/app/everyday/style.css', '/app/everyday/fonts.css',
   '/app/everyday/contracts.js', '/app/everyday/evidence.js', '/app/everyday/platform.js', '/app/everyday/model-registry.js',
   '/app/everyday/safety.js', '/app/everyday/companion-safety.js', '/app/everyday/care.js', '/app/everyday/clinic.js', '/app/everyday/nutrition.js', '/app/everyday/foods.js',
   '/app/everyday/move.js', '/app/everyday/move-engine.js', '/app/everyday/eyespeak.js', '/app/everyday/gaze-engine.js',
   '/app/speech-capture.js', '/engine/speech-capture.js', '/assets/assets/images/asha-avatar.png', '/assets/brand/asha-favicon-48.png'];
+// Old build files pile up across releases; keep the newest few hundred.
+async function trim(cache, max = 400) {
+  const keys = await cache.keys();
+  if (keys.length > max) await Promise.all(keys.slice(0, keys.length - max).map((k) => cache.delete(k)));
+}
 self.addEventListener("install", (event) => {
   self.skipWaiting();
   event.waitUntil(
     caches
       .open(CACHE)
       .then((c) => c.addAll(["./app/style.css", "./engine/icon.svg"]))
+      .then(() => caches.open(SHELL_CACHE).then((c) => c.addAll([OFFLINE_PAGE])))
       .then(() => caches.open(EVERYDAY_CACHE).then((c) => c.addAll(EVERYDAY_ASSETS)))
       .catch(() => {}),
   );
 });
 self.addEventListener("activate", (event) =>
-  event.waitUntil(self.clients.claim()),
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith("asha-shell-") && k !== SHELL_CACHE).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim()),
+  ),
 );
 // Only immutable model assets are cached. Private API responses are never cached.
 self.addEventListener("fetch", (event) => {
   const u = new URL(event.request.url);
+  const sameOrigin = u.origin === self.location.origin;
+  // Pages: always try the network first, so people get the newest version; fall back to the
+  // last copy, then to the offline page.
+  if (event.request.mode === "navigate" && sameOrigin && !u.pathname.startsWith("/api/")) {
+    event.respondWith(
+      (async () => {
+        const cache = await caches.open(SHELL_CACHE);
+        try {
+          const response = await fetch(event.request);
+          if (response.ok && response.type === "basic" && SHELL_PAGES.test(u.pathname))
+            cache.put(u.pathname, response.clone()).catch(() => {});
+          return response;
+        } catch (error) {
+          return (await cache.match(u.pathname)) || (await cache.match(OFFLINE_PAGE)) || Promise.reject(error);
+        }
+      })(),
+    );
+    return;
+  }
+  // Hashed build files never change, so a cached copy is always right.
+  if (event.request.method === "GET" && sameOrigin && u.pathname.startsWith("/_next/static/")) {
+    event.respondWith(
+      caches.open(SHELL_CACHE).then(async (cache) => {
+        const hit = await cache.match(event.request);
+        if (hit) return hit;
+        const r = await fetch(event.request);
+        if (r.ok) cache.put(event.request, r.clone()).then(() => trim(cache)).catch(() => {});
+        return r;
+      }),
+    );
+    return;
+  }
   if (event.request.method === 'GET' && u.origin === self.location.origin && EVERYDAY_ASSETS.includes(u.pathname)) {
     event.respondWith(caches.open(EVERYDAY_CACHE).then(async (cache) => {
       try { const response = await fetch(event.request); if (response.ok) await cache.put(event.request, response.clone()); return response; }

@@ -19,6 +19,7 @@
   "dependencies": {
     "@mlc-ai/web-llm": "0.2.86",
     "@modelcontextprotocol/sdk": "1.32.2",
+    "@vercel/analytics": "2.0.1",
     "@vercel/blob": "2.8.0",
     "@vercel/oidc": "3.8.9",
     "d3-shape": "3.2.0",

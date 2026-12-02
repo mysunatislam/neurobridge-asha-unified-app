@@ -66,6 +66,8 @@ export const requestKinds = [
   "test",
   "posture",
   "face_change",
+  "breathing",
+  "stillness",
 ];
 export function eventValue(x) {
   if (!requestKinds.includes(x.kind)) throw Error("Unsupported request");
@@ -87,6 +89,7 @@ export function safeStatus(x = {}) {
       "senseassist",
       "vitalsense",
       "posture",
+      "breathing",
     ].includes(x.module)
       ? x.module
       : "companion",
@@ -100,6 +103,10 @@ export function safeStatus(x = {}) {
         ? Math.round(x.bpm)
         : null,
     calibrated: x.calibrated === true,
+    breathing:
+      Number.isFinite(x.breathing) && x.breathing >= 4 && x.breathing <= 70
+        ? Math.round(x.breathing)
+        : null,
   };
 }
 export function pushEndpoint(value) {
