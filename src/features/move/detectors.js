@@ -107,6 +107,7 @@ export class PhaseCounter {
         if (this.atStart(v) && this.progress(this.best) >= this.partialFraction) {
           this.partials++;
           event = "partial";
+          this.lastReach = this.best;
           this.best = v;
           this.startedAt = t;
         }
@@ -182,9 +183,19 @@ function chooseSide(landmarks, joints, previous) {
   return l >= r ? { side: "left", confidence: l } : { side: "right", confidence: r };
 }
 
+/**
+ * Personal range. When someone keeps stopping short of the demo target in the same place, the target
+ * moves to where they actually reach, so a person with less movement is counted instead of being told
+ * "not counted" every time. It only ever makes the target easier, never past `minSpan` of the demo
+ * range, and never for a clinician's own limits (those are the clinician's decision).
+ * `after`: partial attempts needed before adapting; `keep`: share of their typical reach used as the
+ * new target. Tuned on public exercise video, see docs/MOVE_PUBLIC_VIDEO_VALIDATION.md.
+ */
+export const PERSONAL_RANGE = Object.freeze({ after: 2, keep: 0.85, minSpan: 0.5 });
+
 export class PoseDetector {
   /** `limits` and `side` come only from a clinician plan; the counter rejects ranges that aren't separated. */
-  constructor(exerciseId, { holdMs = 150, limits = null, side = null } = {}) {
+  constructor(exerciseId, { holdMs = 150, limits = null, side = null, personalRange = true } = {}) {
     const rule = POSE_RULES[exerciseId];
     if (!rule) throw new Error(`No camera detector for ${exerciseId}`);
     this.exerciseId = exerciseId;
@@ -204,9 +215,32 @@ export class PoseDetector {
     this.legLength = null;
     this.goodFrames = 0;
     this.badFrames = 0;
+    this.adaptive = !!personalRange && !limits && !rule.calibrateMs;
+    this.reaches = [];
+    this.personal = null;
   }
   get reps() {
     return this.counter?.reps ?? 0;
+  }
+  /** After repeated partial attempts, move the target to the person's own reach (see PERSONAL_RANGE). */
+  learnReach(reach) {
+    if (!this.adaptive || !Number.isFinite(reach)) return false;
+    this.reaches.push(reach);
+    if (this.reaches.length < PERSONAL_RANGE.after) return false;
+    const recent = this.reaches.slice(-3).sort((a, b) => a - b);
+    const typical = recent[Math.floor(recent.length / 2)];
+    this.reaches = [];
+    const { start, target: demo, ret: demoRet } = this.thresholds;
+    const c = this.counter;
+    const span = (typical - start) * PERSONAL_RANGE.keep;
+    const floor = (demo - start) * PERSONAL_RANGE.minSpan;
+    // Never harder than now and never below the floor; spans share the sign of (demo - start).
+    const next = start + (Math.abs(span) < Math.abs(floor) ? floor : span);
+    if (Math.abs(next - start) >= Math.abs(c.target - start) - 0.5) return false;
+    c.target = next;
+    c.ret = start + (next - start) * ((demoRet - start) / (demo - start));
+    this.personal = { target: Math.round(next), demoTarget: demo };
+    return true;
   }
   /** Start counting afresh (e.g. practice is over) without re-learning the resting value. */
   restart() {
@@ -284,9 +318,10 @@ export class PoseDetector {
       extra = rule.hipDrop ? this.anchorHip - height >= rule.hipDrop * this.legLength : height - this.anchorHip >= rule.hipRise * this.legLength;
     }
     const r = this.counter.update(value, t, extra);
+    const adapted = r.event === "partial" && this.learnReach(this.counter.lastReach);
     const toward = this.counter.phase === "returning" ? rule.cue.up : rule.cue.down;
-    const reason = r.event === "partial" ? `Not counted: ${rule.cue.down.toLowerCase()}.` : r.counted ? "Counted" : r.phase === "find_start" ? `Get into the start position` : toward;
-    return { valid: true, reason, ...r, angle: value, side, confidence, t };
+    const reason = adapted ? "Counting now matches how far you move." : r.event === "partial" ? `Not counted: ${rule.cue.down.toLowerCase()}.` : r.counted ? "Counted" : r.phase === "find_start" ? `Get into the start position` : toward;
+    return { valid: true, reason, ...r, angle: value, side, confidence, t, personalRange: this.personal, adapted };
   }
   quality() {
     const total = this.goodFrames + this.badFrames;

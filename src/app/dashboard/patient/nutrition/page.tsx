@@ -16,6 +16,7 @@ import { Assumptions, ItemCard, MealSummary } from "@/features/nutrition/Results
 import { recognisedFrom, StabilityTracker, suggestionsFrom } from "@/features/nutrition/scan.js";
 import { NutritionFlow } from "@/features/nutrition/state.js";
 import { nutritionStore, useNutrition, type MealLog } from "@/features/nutrition/store";
+import { pilotLog } from "@/features/pilot/log";
 import type { Answer, Capture, Item, Meal, Question, Suggestion, Text, VisionResult } from "@/features/nutrition/types";
 import { useFoodVision } from "@/features/nutrition/useFoodVision";
 import { WeekChart } from "@/features/nutrition/WeekChart";
@@ -735,6 +736,11 @@ export default function NutritionPage() {
           onAdd={(dishId) => setItems((all) => [...all, newItem(dishId, { method: method === "manual" ? "manual" : method }) as Item])}
           onNext={() => {
             if (!items.length) return;
+            // Opt-in pilot log: the model's top guess next to what the person kept or added (ids only).
+            const top = still?.vision?.categories?.[0];
+            const kept = items.filter((i) => i.capture?.suggestion);
+            const added = items.filter((i) => !i.capture?.suggestion);
+            pilotLog("food_pick", { method, topLabel: top?.label ?? null, topScore: top?.score ?? null, suggested: still?.suggestions.length ?? 0, kept: kept.length, added: added.length, firstAdded: added[0]?.dishId ?? null, topKept: !!top && kept.some((i) => i.capture?.suggestion?.label === top.label) });
             setFocus(null);
             if (!go("QUESTIONNAIRE")) return;
             if (items.every((i) => !nextQuestion(i))) go("INGREDIENT_REVIEW");

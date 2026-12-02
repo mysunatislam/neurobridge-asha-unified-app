@@ -18,12 +18,20 @@ import { usePatientProfile } from "@/features/session/usePatientProfile";
 import { useSession } from "@/features/session/store";
 import { speak, stopSpeaking } from "@/features/speech/speak";
 import { engineModule } from "@/lib/engine/load";
+import { pilotLog } from "@/features/pilot/log";
 import { riskStore } from "@/features/risk/store";
 import { sendRequest } from "./send";
 
+// One pilot entry per request: expiry and stale confirmations also pass through cancel().
+const pilotSeen = new WeakSet<Pending>();
+const pilotRequest = (p: Pending, outcome: string) =>
+  !pilotSeen.has(p) && (pilotSeen.add(p), pilotLog("request", { kind: p.kind, source: p.source.replace(/\s+/g, "_"), outcome, secondsToAnswer: (performance.now() - p.at) / 1000 }));
 // Health outlook counts needs that never reached anyone. Only the kind and outcome are kept.
-const logOutcome = (p: Pending, outcome: "sent" | "local" | "failed" | "expired") =>
+const logOutcome = (p: Pending, outcome: "sent" | "local" | "failed" | "expired") => {
   riskStore.addRequest({ at: Date.now(), kind: p.kind, outcome, source: p.source });
+  // Opt-in pilot log: how each signal-proposed request ended. A "No" (cancelled) is a misread signal.
+  pilotRequest(p, outcome);
+};
 
 export type Pending = {
   kind: string;
@@ -112,6 +120,7 @@ export function RequestProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const cancel = useCallback(() => {
+    if (current.current) pilotRequest(current.current, "cancelled");
     questionVersion.current++;
     clearTimeout(expiry.current);
     if (current.current) stopSpeaking();
