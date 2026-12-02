@@ -93,6 +93,34 @@ Limits of this test: single photos, so no averaging over the 1.1 s dwell the app
 position varies freely between photos; 15 healthy adults; labels are where the person was asked
 to look.
 
+### Head pose and averaging (2026-12-02)
+
+`scripts/validation/gaze-headpose.mjs`, run on the project laptop on the same MPIIFaceGaze landmarks
+(numbers only left it). Same protocol as above, with a small ridge regression that takes any feature
+set. Ridge was picked on even-numbered people and scored on odd ones, and the reverse.
+
+| Features | Error, held-out odd / even (mean) | 9-tile right, single photo | 6-tile | 2 halves | Boards offered (all 15) |
+| --- | --- | --- | --- | --- | --- |
+| App's 7 eye features (reference) | 0.196 / 0.190 | 49.1% / 46.3% | 63.8% / 62.8% | 93.2% / 94.5% | 2 tiles: 4, none: 11 |
+| + head yaw and pitch | 0.192 / 0.186 | 48.6% / 47.5% | 65.3% / 64.4% | 93.8% / 95.7% | 2 tiles: 2 |
+| + head yaw, pitch and position | **0.182 / 0.174** | 52.5% / 51.3% | 65.3% / 68.8% | 94.3% / 94.8% | 2 tiles: 4 |
+| + position and eye-by-pose terms | 0.182 / 0.171 | 51.9% / 51.7% | 65.8% / 69.0% | 94.5% / 95.2% | 2 tiles: 3 |
+
+Head pose and head position from MediaPipe's transformation matrix cut the error by about 7–8%
+on people the settings never saw. That is real but small: no variant gave anyone a 6- or 9-tile board.
+
+Averaging. These are single photos, while the app averages over its 1.1 s dwell. As a rough stand-in,
+each test photo's prediction was averaged with the two test photos nearest to it in true gaze
+point (within 3% of the screen; 306 photos had two such neighbours). With the app's features the
+error fell from 0.193 to **0.140** and the 9-tile hit rate rose from 48% to 59% (6 tiles 63% → 73%,
+halves 94% → 98%); with head pose and position, 0.122 and 68%. The neighbours were taken at
+different moments with different head positions, so this is not the same as a real dwell, but it
+suggests real-use accuracy sits between the single-photo numbers and these.
+
+What this means: noise averaging and head pose help, but the calibration's error is mostly a bias
+that changes with each person and head position. Getting 6 or 9 tiles to most people needs a learned
+appearance-based gaze model, or a live check on real users with the dwell the app uses.
+
 ## Blinks (Eyeblink8, TalkingFace)
 
 9 videos at 30 frames per second (8 Eyeblink8, 1 TalkingFace), 76,356 frames, 42.3 minutes, 469
