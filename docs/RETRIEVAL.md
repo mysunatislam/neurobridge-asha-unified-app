@@ -53,6 +53,23 @@ What the numbers say:
 
 Limits of this evaluation: the questions were written by the ASHA team and not by patients, the set is small, and the eight guides are short. Treat the numbers as a check that the pipeline works, not as a benchmark. A larger set of real, consented caregiver questions is the next step.
 
+### Unseen questions (2 December 2026)
+
+A held-out set of 30 questions (`okf/eval/retrieval-cases-heldout.json`) showed the in-app BM25 fallback answering only 0.667 of them. On 2 December the fallback gained light stemming (English suffixes, and Bangla suffixes only when the stem is a lexicon term), bigram joins such as "heart rate", more bilingual aliases, and the guide title in each passage's search text. Its held-out score rose to 0.900, but the new aliases were chosen from that set's misses, so that number is biased.
+
+To measure fairly, 20 new questions (`okf/eval/retrieval-cases-fresh.json`, 10 English and 10 Bangla) were written after the change and scored once, with no tuning afterwards. Results are in [`retrieval-eval-fresh.json`](retrieval-eval-fresh.json):
+
+| Method                             | All recall@3 | English recall@3 | Bangla recall@3 |
+| ---------------------------------- | ------------ | ---------------- | --------------- |
+| In-app BM25 before the change      | 0.60         |                  |                 |
+| In-app BM25 after the change       | 0.65         | 0.60             | 0.70            |
+| Semantic only, rewritten           | **0.80**     | **1.00**         | 0.60            |
+| Hybrid RRF, rewritten              | 0.75         | 0.90             | 0.60            |
+| Hybrid + graph, rewritten (served) | 0.70         | 0.80             | 0.60            |
+| Full text only, rewritten          | 0.65         | 0.60             | **0.70**        |
+
+What this says: on questions nobody tuned for, the gain from the BM25 change is small (0.60 to 0.65), and the served path answers 14 of 20. Semantic search alone answers every English question; adding full text and the graph neighbour pushes two English answers to fourth place. Bangla is the weak side for every method (6 or 7 of 10), because `gte-small` does not read Bangla and rewriting only helps when a word is in the lexicon. The next real gains need a multilingual embedding model and real, consented patient and caregiver questions, not more hand-written aliases.
+
 ## Reproducing
 
 ```bash

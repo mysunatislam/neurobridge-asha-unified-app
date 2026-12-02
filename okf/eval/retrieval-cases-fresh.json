@@ -1,0 +1,125 @@
+{
+  "note": "Fresh questions written on 2026-12-02 after the retrieval changes made that day and scored once, with no change to retrieval afterwards. Written by the team, not by patients.",
+  "cases": [
+    {
+      "id": "fr-en-01",
+      "language": "en",
+      "query": "Which mode suits someone who can still move their fingers?",
+      "expect": ["guide:assessment", "guide:fingerspeak"]
+    },
+    {
+      "id": "fr-en-02",
+      "language": "en",
+      "query": "What happens after I pick a need with three fast blinks?",
+      "expect": ["guide:facespeak"]
+    },
+    {
+      "id": "fr-en-03",
+      "language": "en",
+      "query": "How does my daughter see that I asked for help?",
+      "expect": ["guide:caregiver"]
+    },
+    {
+      "id": "fr-en-04",
+      "language": "en",
+      "query": "Can the camera check my oxygen level?",
+      "expect": ["guide:vitalsense"]
+    },
+    {
+      "id": "fr-en-05",
+      "language": "en",
+      "query": "Does Asha watch how I am sitting?",
+      "expect": ["guide:posture"]
+    },
+    {
+      "id": "fr-en-06",
+      "language": "en",
+      "query": "Can I practise saying short phrases?",
+      "expect": ["guide:senseassist"]
+    },
+    {
+      "id": "fr-en-07",
+      "language": "en",
+      "query": "Can both of my hands be used for signs?",
+      "expect": ["guide:fingerspeak"]
+    },
+    {
+      "id": "fr-en-08",
+      "language": "en",
+      "query": "How often does Asha check on me?",
+      "expect": ["guide:companion"]
+    },
+    {
+      "id": "fr-en-09",
+      "language": "en",
+      "query": "My grandmother cannot see well. Will Asha read things out?",
+      "expect": ["guide:assessment"]
+    },
+    {
+      "id": "fr-en-10",
+      "language": "en",
+      "query": "Why was my pulse reading thrown away when I moved?",
+      "expect": ["guide:vitalsense"]
+    },
+    {
+      "id": "fr-bn-01",
+      "language": "bn",
+      "query": "আঙুল নাড়াতে পারলে কোন অংশ ভালো?",
+      "expect": ["guide:assessment", "guide:fingerspeak"]
+    },
+    {
+      "id": "fr-bn-02",
+      "language": "bn",
+      "query": "তিনবার দ্রুত পলক দিলে কী হয়?",
+      "expect": ["guide:facespeak"]
+    },
+    {
+      "id": "fr-bn-03",
+      "language": "bn",
+      "query": "আমার মেয়ে কীভাবে দেখবে যে আমি সাহায্য চেয়েছি?",
+      "expect": ["guide:caregiver"]
+    },
+    {
+      "id": "fr-bn-04",
+      "language": "bn",
+      "query": "ক্যামেরা কি অক্সিজেন মাপতে পারে?",
+      "expect": ["guide:vitalsense"]
+    },
+    {
+      "id": "fr-bn-05",
+      "language": "bn",
+      "query": "আমি কীভাবে বসে আছি আশা কি দেখে?",
+      "expect": ["guide:posture"]
+    },
+    {
+      "id": "fr-bn-06",
+      "language": "bn",
+      "query": "ছোট বাক্য বলার অনুশীলন করা যায়?",
+      "expect": ["guide:senseassist"]
+    },
+    {
+      "id": "fr-bn-07",
+      "language": "bn",
+      "query": "দুই হাত দিয়েই কি ইশারা চলবে?",
+      "expect": ["guide:fingerspeak"]
+    },
+    {
+      "id": "fr-bn-08",
+      "language": "bn",
+      "query": "আশা কতক্ষণ পরপর খোঁজ নেয়?",
+      "expect": ["guide:companion"]
+    },
+    {
+      "id": "fr-bn-09",
+      "language": "bn",
+      "query": "চোখে কম দেখেন এমন মানুষের জন্য কী আছে?",
+      "expect": ["guide:assessment"]
+    },
+    {
+      "id": "fr-bn-10",
+      "language": "bn",
+      "query": "নড়াচড়া করলে নাড়ির মাপ বাদ পড়ে কেন?",
+      "expect": ["guide:vitalsense"]
+    }
+  ]
+}

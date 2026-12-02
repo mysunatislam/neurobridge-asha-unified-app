@@ -58,7 +58,16 @@ const ALIASES = [
   ],
   ["received", "receive", "পেয়েছে", "পেয়েছে", "পেয়েছেন"],
   ["phone", "telephone", "call", "calls", "ফোন", "কল"],
-  ["pulse", "heartrate", "হার্টরেট", "হৃদস্পন্দন", "নাড়ি", "নাড়ি"],
+  [
+    "pulse",
+    "heartrate",
+    "heartbeat",
+    "হার্টবিট",
+    "হার্টরেট",
+    "হৃদস্পন্দন",
+    "নাড়ি",
+    "নাড়ি",
+  ],
   ["pressure", "রক্তচাপ", "বিপি"],
   ["oxygen", "saturation", "spo2", "অক্সিজেন"],
   ["temperature", "তাপমাত্রা"],
@@ -71,6 +80,70 @@ const ALIASES = [
   ["blind", "অন্ধ", "দৃষ্টিহীন"],
   ["hearing", "deaf", "শ্রবণ", "বধির"],
   ["assessment", "assess", "মূল্যায়ন", "মূল্যায়ন"],
+  // Everyday wording for words the guides use (added 2026-12-02; see docs/RETRIEVAL.md).
+  [
+    "learn",
+    "teach",
+    "train",
+    "training",
+    "শেখা",
+    "শেখাবো",
+    "শেখানো",
+    "শিখবে",
+    "শেখান",
+  ],
+  [
+    "edit",
+    "editable",
+    "correct",
+    "correction",
+    "fix",
+    "change",
+    "misheard",
+    "mistake",
+    "wrong",
+    "ভুল",
+    "ঠিক",
+    "সংশোধন",
+    "বদলানো",
+    "বদলাতে",
+  ],
+  [
+    "push",
+    "notification",
+    "notifications",
+    "notify",
+    "alert",
+    "alerts",
+    "নোটিফিকেশন",
+    "বিজ্ঞপ্তি",
+  ],
+  ["lighting", "light", "dark", "dim", "আলো", "অন্ধকার"],
+  [
+    "start",
+    "setup",
+    "install",
+    "begin",
+    "first",
+    "চালু",
+    "শুরু",
+    "প্রথম",
+    "প্রথমবার",
+  ],
+  ["microphone", "mic", "মাইক", "মাইক্রোফোন"],
+  ["sleep", "asleep", "sleeping", "ঘুমানো", "ঘুমাচ্ছে"],
+  ["pause", "stop", "mute", "বন্ধ", "থামানো"],
+  [
+    "comfort",
+    "comfortable",
+    "slump",
+    "slumped",
+    "lean",
+    "leaning",
+    "হেলে",
+    "আরাম",
+  ],
+  ["yes", "হ্যাঁ"],
 ];
 const canonical = new Map(
   ALIASES.flatMap(([term, ...synonyms]) =>
@@ -78,15 +151,53 @@ const canonical = new Map(
   ),
 );
 
+// Light suffix stripping so "wakes", "blinked" or "চোখের" meet "wake", "blink" or "চোখ".
+// Only applied when the whole word isn't already a known term, and never below 3 letters.
+// English words keep their stem; Bangla words change only when the stem is a lexicon term.
+const EN_SUFFIX = ["ing", "ed", "es", "s"];
+const BN_SUFFIX = [
+  "গুলো",
+  "দের",
+  "েরা",
+  "ের",
+  "কে",
+  "তে",
+  "টা",
+  "টি",
+  "ে",
+  "র",
+];
+function stem(word) {
+  if (canonical.has(word)) return canonical.get(word);
+  const english = !/[\u0980-\u09ff]/u.test(word);
+  for (const suffix of english ? EN_SUFFIX : BN_SUFFIX) {
+    if (word.length - suffix.length < 3 || !word.endsWith(suffix)) continue;
+    let base = word.slice(0, -suffix.length);
+    // "sitting" -> "sit", "stopped" -> "stop"
+    if (english && suffix !== "s" && /([b-df-hj-np-tv-z])\1$/.test(base))
+      base = base.slice(0, -1);
+    if (canonical.has(base)) return canonical.get(base);
+    if (english && canonical.has(base + "e")) return canonical.get(base + "e");
+    // Bangla stems only count when they reach a known term; otherwise keep the word whole.
+    return english ? base : word;
+  }
+  return word;
+}
+
 function terms(value) {
-  return (
+  const words = (
     value
       .normalize("NFC")
       .toLowerCase()
       .match(/[\p{L}\p{M}\p{N}]+/gu) || []
-  )
-    .filter((word) => !STOP.has(word))
-    .map((word) => canonical.get(word) || word);
+  ).filter((word) => !STOP.has(word));
+  const out = words.map(stem);
+  // Two-word names written apart ("heart rate", "set up") also count as the joined term.
+  for (let i = 0; i + 1 < words.length; i++) {
+    const joined = words[i] + words[i + 1];
+    if (canonical.has(joined)) out.push(canonical.get(joined));
+  }
+  return out;
 }
 
 function guideDocuments() {
@@ -97,6 +208,7 @@ function guideDocuments() {
         id,
         module,
         title,
+        description = "",
         text: guide,
         provenance,
         verification,
@@ -111,6 +223,8 @@ function guideDocuments() {
           id: `${id}:${index + 1}`,
           title,
           module,
+          // The guide's one-line description is searched with every passage, not shown.
+          searchText: `${module} ${title} ${description} ${bounded}`,
           text: bounded.slice(0, MAX_EXCERPT),
           source: "app-guide",
           provenance,
@@ -271,10 +385,10 @@ export function rewriteQuery(query) {
       .match(/[\p{L}\p{M}\p{N}]+/gu) || []
   ).filter((word) => !STOP.has(word));
   const rewrites = words
-    .filter((word) => canonical.has(word) && canonical.get(word) !== word)
-    .map((word) => [word, canonical.get(word)]);
+    .filter((word) => stem(word) !== word)
+    .map((word) => [word, stem(word)]);
   return {
-    terms: [...new Set(words.map((word) => canonical.get(word) || word))],
+    terms: [...new Set(terms(query.slice(0, MAX_QUERY)))],
     rawTerms: [...new Set(words)],
     rewrites,
   };
