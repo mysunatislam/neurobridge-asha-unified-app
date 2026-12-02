@@ -2,7 +2,7 @@
 // clinically validated one. A detector never counts what it cannot see: when the needed body part
 // is missing, low-confidence or out of frame it reports why and drops the incomplete repetition.
 
-export const DETECTOR_VERSION = "move-detectors/1.3.0";
+export const DETECTOR_VERSION = "move-detectors/1.4.0";
 
 /** MediaPipe pose landmark indices, person-relative. */
 const POSE = {
