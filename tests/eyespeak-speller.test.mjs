@@ -25,6 +25,8 @@ test("no screen shows more tiles than the person's accuracy allows", () => {
   }
 });
 
+const FREQ_TEST = { a: 8.2, b: 1.5, c: 2.8, d: 4.3, e: 12.7, f: 2.2, g: 2.0, h: 6.1, i: 7.0, j: 0.2, k: 0.8, l: 4.0, m: 2.4, n: 6.7, o: 7.5, p: 1.9, q: 0.1, r: 6.0, s: 6.3, t: 9.1, u: 2.8, v: 1.0, w: 2.4, x: 0.2, y: 2.0, z: 0.1 };
+
 test("ids are unique within each board", () => {
   for (const size of [9, 6, 2]) {
     const ids = groups(spellTree(size, "a")).map((g) => g.id);
@@ -47,15 +49,16 @@ test("6 large tiles: five letter groups and More; no Back tile (no room), eyes c
   assert.deepEqual(route(root, "k-space"), ["g-more", "k-space"]);
 });
 
-test("2 halves: each letter is a few looks, half by half, and the labels say what each half holds", () => {
+test("2 halves: one fixed order split by how often each part is needed, labels say what each half holds", () => {
   const root = spellTree(2, "");
   assert.equal(root.options.length, 2);
-  assert.equal(root.options[0].label, "A–M");
-  assert.match(root.options[1].label, /^N–Z, space, delete and more$/);
-  const a = route(root, "k-a");
-  assert.equal(a.at(-1), "k-a");
-  assert.ok(a.length <= 5, `A is ${a.length} looks`);
-  for (const ch of LETTERS) assert.ok(route(root, `k-${ch}`).length <= 6, `${ch} within 6 looks`);
+  assert.equal(root.options[0].label, "A–L, words");
+  assert.equal(root.options[1].label, "M–Z, space, delete and more");
+  for (const ch of "etaoins") assert.ok(route(root, `k-${ch}`).length <= 5, `${ch} within 5 looks`);
+  assert.ok(route(root, "k-space").length <= 4, "space within 4 looks");
+  for (const ch of LETTERS) assert.ok(route(root, `k-${ch}`).length <= 7, `${ch} within 7 looks`);
+  const looks = [...LETTERS].reduce((a, ch) => a + route(root, `k-${ch}`).length * FREQ_TEST[ch], 0) / 100;
+  assert.ok(looks < 4.85, `about ${looks.toFixed(2)} looks per letter on average`);
 });
 
 test("typing apple: letter by letter, or A then the suggestion", () => {

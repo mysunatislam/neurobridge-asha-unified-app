@@ -134,6 +134,24 @@ appearance-based gaze model, or a live check on real users with the dwell the ap
 
 What this says: a model trained on other people, with no calibration, is worse than calibrating each person. Used as a starting point for calibration it is about level on single photos (0.174 against 0.178) and better on averaged ones (6 tiles right 81% against 73%), but it gives nobody a 9-tile board and only one person a 6-tile board in one variant. The gain is too small to change the app, so the app keeps its calibration. A bigger step needs an appearance model trained on eye images (the photos themselves, not landmarks), which is more than 15 people and a phone can support today, or real-use data from the pilot log with the app's own 1.1 s dwell.
 
+### Eye typing speed (simulation, 2026-12-03)
+
+There is no public data for eye typing on this board, so `scripts/validation/eye-typing-sim.mjs` drives the app's own speller the way a careful user would: type letters until the word is offered, take the word, delete a wrong letter, go back from a wrong group. Each look lands with a random gaze error. Each look takes the 1.1 s dwell plus 0.6 s to move and settle. Eight everyday phrases ("i need water", "please call my daughter" …), 400 runs each. **This estimates speed from the measured error; it is not a test with people.**
+
+| Board | Gaze error (mean, share of screen) | Looks right | Looks per phrase | Seconds per phrase | Words per minute |
+| --- | --- | --- | --- | --- | --- |
+| 9 tiles | 0.06 (the worst error still offered 9 tiles) | 99.9% | 16.5 | 28 | 7.7 |
+| 6 tiles | 0.11 (worst offered 6) | 96.4% | 23.3 | 41 | 5.4 |
+| 6 tiles | 0.123 (averaged error measured on 15 public-photo people) | 94% | 26.1 | 46 | 4.7 |
+| 2 halves, before | 0.123 | 99.4% | 57.7 | 99 | 2.2 |
+| **2 halves, now** | 0.123 | 99.4% | **46.6** | **80** | **2.7** |
+| 2 halves, before | 0.18 (worst offered halves) | 96% | 68.8 | 123 | 1.8 |
+| **2 halves, now** | 0.18 | 96% | **54.5** | **97** | **2.2** |
+
+What changed: on two halves, the letters used to split A–M / N–Z, with Space, Delete and the word suggestions buried under N–Z (Space took 7 looks). Now one fixed order (Words, A–Z, Space, Delete, Speak, Send, Clear) is split where both sides are needed about equally often, so each half is still a plain range ("A–L, words" / "M–Z, space, delete and more") but Space and the suggestions are 4 looks away and common letters 4–5. Typing a phrase on halves takes about 19% fewer looks. Most people in the public photo data only reach halves, so this is where speed matters most.
+
+What it says: with the board a person is offered, picks are almost always right (96–100%), because the board only gets as many tiles as the measured error allows. The cost of low accuracy is speed, not mistakes: about 7.7 words a minute on 9 tiles against 2–3 on halves. Real typing also has reading time and fatigue, so treat these as upper bounds until the pilot log has real numbers.
+
 ## Blinks (Eyeblink8, TalkingFace)
 
 9 videos at 30 frames per second (8 Eyeblink8, 1 TalkingFace), 76,356 frames, 42.3 minutes, 469
