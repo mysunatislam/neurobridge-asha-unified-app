@@ -58,6 +58,30 @@ On RPS "none" photos (other hand shapes, no single true label) a pose was named 
 and 58% after; many of those photos do show an open palm or one finger, so this is not an
 error rate.
 
+### A learned pose reader (2026-12-03)
+
+`scripts/validation/learn-hands.mjs` trains a small softmax model on the numbers the reader
+already computes for each hand (83 hand-shape values: joint positions in the hand's own frame,
+finger bend angles, fingertip distances; plus the five openness values). It was trained on the
+HandsDataset training split only. HandsDataset test and the whole RPS sample (another source,
+camera and people) are held out. The weights are in `fingerspeak-signal.js` (about 6 KB, no
+download). When the model is less than 90% sure, the openness rule above answers instead.
+
+| Held-out set | Right pose, rule | **learned** | Of hands found, rule | **learned** | Wrong pose, rule | learned |
+| --- | --- | --- | --- | --- | --- | --- |
+| HandsDataset test, 349 hands | 88.5% (84.8–91.5) | **93.7% (90.6–95.8)** | 93.9% | **99.4%** | 0.9% | 0.6% (0.2–2.1) |
+| RPS sample, 375 hands | 89.1% (85.5–91.8) | **94.4% (91.6–96.3)** | 93.0% | **98.6%** | 1.9% | 0.5% (0.1–1.9) |
+
+**The 96% target:** met for hands the detector finds (98.6–99.4%). Overall it is 93.7–94.4%,
+because MediaPipe's hand detector finds only 94–96% of the labelled hands in these single
+photos, and a hand it misses cannot be read. Live video should find hands more often than
+photos (the detector tracks across frames), but that was not measured here.
+
+The 90% confidence was chosen over 50%, which the training folds allowed: 50% was 0.3 points
+better on the five trained poses, but named one of them on 94% of RPS "none" photos against 81%
+at 90% (58% for the rule alone). Hand shapes the model never saw, such as thumbs up or an OK
+sign, are the risk: it may name one of the five. Requests still ask before sending.
+
 Gesture to action: `tests/gesture-request-browser.mjs` checks the request flow with the engine's
 hand events. An unpractised pose does nothing; a practised pose proposes its request and asks
 first; showing it again while the question is spoken sends nothing; a separate showing after
@@ -216,6 +240,33 @@ The shift now subtracts 0.35 × sin(yaw) (fitted on even-numbered images, report
 remaining 8% is people's own resting asymmetry, which the live resting-face reference removes;
 that case cannot be measured on one photo per person. A real one-sided pull with the head
 facing forward is unchanged (`tests/face-analysis.test.mjs`). The 60-second hold still applies.
+
+### Measured in the face's own 3D frame (2026-12-03)
+
+The yaw correction above is a straight line; the 8% left over was partly the head, not the
+person (17% at 10–20° yaw). `faceFrameMouth` in `public/engine/face-analysis.js` now measures the
+mouth in the face's own frame, built from the 3D landmarks: across the face from ear to ear,
+down from forehead to chin. The lateral shift is the mouth centre minus the face midline
+(forehead, nose ridge and nose base points); the corner tilt is one corner's height minus the
+other's along the face's vertical. Turning or tilting the head moves neither. Thresholds are the
+same (0.035 and 0.04 face widths). `scripts/validation/stretch-3d.mjs`, 912 held-out non-smiling
+GENKI faces:
+
+| | Healthy faces read as a one-sided stretch | 0–5° yaw | 5–10° | 10–15° | 15–20° |
+| --- | --- | --- | --- | --- | --- |
+| 2D shift, yaw-corrected (before) | 8.1% (6.5–10.1) | 5.2% | 8.2% | 16.1% | 17.2% |
+| **3D face frame (now)** | **0.3% (0.1–1.0)** | 0.0% | 0.4% | 0.0% | 2.3% |
+
+A one-sided pull was simulated on the same faces by moving the lips sideways, or one corner
+down, along the face's own axes. Caught: sideways 0.05 face widths 80% before, 94% now; 0.06,
+90% → 98%; corner down 0.06, 97% → 99%. The simulation moves the points in 3D, which suits the
+new measure; it is not a real palsy face. The face model's depth (z) is its own estimate, and
+this relies on it.
+
+So on single photos of healthy faces the false-alarm rate is now below 1%, which is the "96%+"
+asked for (99.7% of healthy faces not flagged). In the app the resting-face reference and the
+60-second hold come on top; how often a live false alarm then happens over hours of use was not
+measured, because these are single photos.
 
 **Not measured:** how often a real palsy-type stretch is caught. The facial palsy sets found
 (YouTube Facial Palsy, AFLFP, MEEI) need an application to the authors.

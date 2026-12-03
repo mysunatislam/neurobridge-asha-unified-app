@@ -3,14 +3,30 @@
 import { BlinkCounter } from "./blink-counter.js";
 const median = (a) => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
 const clamp = (n) => Math.max(0, Math.min(1, n));
-// Turning the head moves the nose tip sideways against the mouth (the nose stands out from the
-// face), which the lateral lip shift reads as a pull. On 1,820 resting faces from GENKI-4K the shift
-// followed sin(yaw) with slope 0.35 (r = 0.94); without this correction 37% of held-out healthy faces
-// read as a one-sided stretch, with it 8% (docs/validation).
-export const LIP_YAW_SHIFT = 0.35;
-const sinDeg = (d) => Math.sin(((Number.isFinite(d) ? d : 0) * Math.PI) / 180);
-export const yawFreeLipShift = (M, lm, dev0, yaw, neutralYaw = 0) =>
-  M.lipDeviation(lm, dev0 || 0) - LIP_YAW_SHIFT * (sinDeg(yaw) - sinDeg(neutralYaw));
+// Abnormal stretch is measured in the face's own 3D frame (faceFrameMouth). The earlier 2D shift
+// (mouth centre minus nose tip, corrected by 0.35 x sin(yaw)) read 8% of held-out healthy,
+// non-smiling GENKI-4K faces as a one-sided stretch; the 3D frame reads 0.3%, and catches a
+// simulated sideways pull of 0.05 face widths more often (94% vs 80%) (docs/validation).
+// Mouth position in the face's own 3D frame (x: across the face, ear to ear; y: forehead to chin),
+// so turning or tilting the head moves nothing. Points must share one scale on x, y and z (pixels,
+// or MediaPipe's normalised x/z times the image aspect with y as given).
+//   lateral: mouth centre minus the face midline (forehead, nose ridge, nose base), face widths.
+//   corner: left corner height minus right corner height along the face's own vertical, face widths.
+const MIDLINE = [10, 151, 9, 8, 168, 6, 197, 195, 5, 4, 1, 2];
+const v3 = (p) => [p.x, p.y, p.z || 0];
+const vsub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const vdot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const vunit = (a) => { const d = Math.hypot(a[0], a[1], a[2]) || 1e-9; return [a[0] / d, a[1] / d, a[2] / d]; };
+export function faceFrameMouth(P, withFrame = false) {
+  const across = vsub(v3(P[454]), v3(P[234])), fw = Math.max(1e-9, Math.hypot(...across)), ex = vunit(across);
+  const down = vsub(v3(P[152]), v3(P[10])), d = vdot(down, ex);
+  const ey = vunit([down[0] - d * ex[0], down[1] - d * ex[1], down[2] - d * ex[2]]);
+  const mid = MIDLINE.reduce((a, i) => a + vdot(v3(P[i]), ex), 0) / MIDLINE.length;
+  const mouth = (vdot(v3(P[61]), ex) + vdot(v3(P[291]), ex)) / 2;
+  const out = { lateral: (mouth - mid) / fw, corner: vdot(vsub(v3(P[61]), v3(P[291])), ey) / fw };
+  if (withFrame) out.frame = { ex, ey, fw };
+  return out;
+}
 export class FaceAnalysis {
   constructor() {
     this.reset();
@@ -66,6 +82,10 @@ export class FaceAnalysis {
       };
     }
     const geomHead = M.headPose(lm);
+    const aspect = f.imageAspect || 1;
+    const mouth3d = faceFrameMouth(
+      lm.map((p) => ({ x: p.x, y: p.y * aspect, z: p.z || 0 })),
+    );
     const still =
       !this.previous ||
       Math.hypot(f.yaw - this.previous.yaw, f.pitch - this.previous.pitch) <
@@ -77,8 +97,8 @@ export class FaceAnalysis {
       // Do not learn a held one-sided lip shift as the resting reference.
       // Until a centered reference is available, the same original absolute
       // displacement thresholds remain observable by the sustained-hold watch.
-      Math.abs(yawFreeLipShift(M, lm, 0, f.yaw)) < 0.035 &&
-      Math.abs(M.lipAsymmetry(lm, null)) < 0.04;
+      Math.abs(mouth3d.lateral) < 0.035 &&
+      Math.abs(mouth3d.corner) < 0.04;
     let au;
     const browReliable = eye.state === "OPEN" && Math.max(f.eyeBlinkLeft, f.eyeBlinkRight) < 0.25;
     if (this.activity.baseline || (still && relaxed && browReliable))
@@ -93,7 +113,8 @@ export class FaceAnalysis {
     if (!this.neutral && still && relaxed) {
       this.neutralFrames.push({
         mouthW: M.mouthWidth(lm),
-        dev0: yawFreeLipShift(M, lm, 0, f.yaw),
+        lateral3d: mouth3d.lateral,
+        corner3d: mouth3d.corner,
         cornerLX: lm[61].x,
         cornerLY: lm[61].y,
         cornerRX: lm[291].x,
@@ -175,8 +196,8 @@ export class FaceAnalysis {
       right: r.smile?.rightIntensity,
       state: r.states?.smile || "Observing",
     };
-    const lateral = yawFreeLipShift(M, lm, n?.dev0 || 0, f.yaw),
-      corner = M.lipAsymmetry(lm, n);
+    const lateral = mouth3d.lateral - (n?.lateral3d ?? 0),
+      corner = mouth3d.corner - (n?.corner3d ?? 0);
     // Original rule: strongest normalized lateral/corner displacement,
     // 60 seconds on the same side, modest head-pose gate, symmetric smiles excluded.
     const lateralThreshold = 0.035,
