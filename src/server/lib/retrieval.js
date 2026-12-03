@@ -234,6 +234,15 @@ function guideDocuments() {
     });
 }
 const APP_DOCUMENTS = guideDocuments();
+/** The app-guide passages retrieval searches (id, module, title, text, searchText); for evals. */
+export const appGuidePassages = () =>
+  APP_DOCUMENTS.map(({ id, module, title, text, searchText }) => ({
+    id,
+    module,
+    title,
+    text,
+    searchText,
+  }));
 
 function memoryDocuments(memories) {
   if (!Array.isArray(memories)) return [];
