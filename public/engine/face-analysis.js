@@ -9,7 +9,7 @@ const clamp = (n) => Math.max(0, Math.min(1, n));
 // simulated sideways pull of 0.05 face widths more often (94% vs 80%) (docs/validation).
 // Mouth position in the face's own 3D frame (x: across the face, ear to ear; y: forehead to chin),
 // so turning or tilting the head moves nothing. Points must share one scale on x, y and z (pixels,
-// or MediaPipe's normalised x/z times the image aspect with y as given).
+// or MediaPipe's normalised x and z with y times height / width).
 //   lateral: mouth centre minus the face midline (forehead, nose ridge, nose base), face widths.
 //   corner: left corner height minus right corner height along the face's own vertical, face widths.
 const MIDLINE = [10, 151, 9, 8, 168, 6, 197, 195, 5, 4, 1, 2];
