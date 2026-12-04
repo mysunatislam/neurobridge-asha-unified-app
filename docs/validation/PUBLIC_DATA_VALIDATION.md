@@ -158,6 +158,16 @@ appearance-based gaze model, or a live check on real users with the dwell the ap
 
 What this says: a model trained on other people, with no calibration, is worse than calibrating each person. Used as a starting point for calibration it is about level on single photos (0.174 against 0.178) and better on averaged ones (6 tiles right 81% against 73%), but it gives nobody a 9-tile board and only one person a 6-tile board in one variant. The gain is too small to change the app, so the app keeps its calibration. A bigger step needs an appearance model trained on eye images (the photos themselves, not landmarks), which is more than 15 people and a phone can support today, or real-use data from the pilot log with the app's own 1.1 s dwell.
 
+### Learning from confirmed picks during use (2026-12-04)
+
+`scripts/validation/gaze-online.mjs` (laptop, 15 MPIIFaceGaze people, 1,654 confirmed picks
+learned, last 30% of each person's photos scored only): mean error 0.179 → 0.170 screen;
+right tile on halves 94.9% → 95.4%, on 6 tiles 64.4% (60.9–67.7) → 68.3% (64.9–71.5), on 9
+tiles 51.8% → 51.8%. It is optimistic (it learns the exact point looked at, where the app knows
+only the tile), and the gain is too small to make 6 or 9 tiles reliable, so the app is unchanged.
+On single photos, 6 and 9 tiles stay out of reach for most people; averaging over a dwell in live
+video is the remaining lever and needs video, not photos.
+
 ### Eye typing speed (simulation, 2026-12-03)
 
 There is no public data for eye typing on this board, so `scripts/validation/eye-typing-sim.mjs` drives the app's own speller the way a careful user would: type letters until the word is offered, take the word, delete a wrong letter, go back from a wrong group. Each look lands with a random gaze error. Each look takes the 1.1 s dwell plus 0.6 s to move and settle. Eight everyday phrases ("i need water", "please call my daughter" …), 400 runs each. **This estimates speed from the measured error; it is not a test with people.**

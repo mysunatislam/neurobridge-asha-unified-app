@@ -95,6 +95,27 @@ from patients and families would be a fairer test. This changes the in-app searc
 the guide questions on the page and is the fallback when the online index is off. The online
 hybrid index was not re-scored: its eval call hit the edge function's compute limit (546).
 
+### Multilingual embedding models (4 December 2026, run on the project laptop)
+
+`scripts/retrieval-embed-eval.mjs` on all 84 questions of the three older sets (before the
+Bangla translations above; "+bm25" is rank fusion with the in-app search of that time):
+
+| Model | All | English | Bangla |
+| --- | --- | --- | --- |
+| In-app BM25 | 0.869 | 0.875 | 0.861 |
+| gte-small (the online index today), alone | 0.595 | 0.896 | **0.194** |
+| gte-small + BM25 | 0.917 | 0.958 | 0.861 |
+| paraphrase-multilingual-MiniLM, alone | 0.631 | 0.813 | 0.389 |
+| multilingual-e5-small, alone | 0.798 | 0.771 | 0.833 |
+| **multilingual-e5-small + BM25** | **0.929** | 0.917 | **0.944** |
+
+The online index's English model barely reads Bangla. multilingual-e5-small does, and fused with
+BM25 it is the best overall. Moving the online index to it would mean re-embedding the guides
+and running a 118 MB model in the edge function, which already hits its compute limit; not done.
+Instead, Bangla questions now stay with the in-app search (`hybrid-retrieval.js`), which with the
+translations scores 1.00 / 0.93 / 0.80 / 0.95 on the four Bangla sets, against the online index's
+0.91 and 0.60 on the two it was scored on. English questions still use the online index.
+
 ## Reproducing
 
 ```bash
