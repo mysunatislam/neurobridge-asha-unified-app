@@ -93,7 +93,8 @@ function halves(steps, id) {
   return group(id, labelFor(steps), "", [halves(steps.slice(0, mid), `${id}a`), halves(steps.slice(mid), `${id}b`)]);
 }
 function labelFor(steps) {
-  const flat = steps.flatMap((s) => ("options" in s ? leaves(s) : [s]));
+  // The word suggestions count as one part ("words"), not as the words themselves.
+  const flat = steps.flatMap((s) => ("options" in s && !s.id.startsWith("g-words") ? leaves(s) : [s]));
   const letters = flat.filter((s) => s.act?.kind === "letter");
   const rest = flat.filter((s) => s.act?.kind !== "letter");
   const span = letters.length ? (letters.length === 1 ? letters[0].label : `${letters[0].label}–${letters[letters.length - 1].label}`) : "";
@@ -117,12 +118,31 @@ export function spellTree(size, text) {
   if (size === 6) {
     return group("spell", "", "", [...groups, group("g-more", "Space, words and more", "আরও", [SPACE, DELETE, words(text, 6), SPEAK, SEND, CLEAR])]);
   }
-  // Two halves: A to M on one side; N to Z, space, delete, words and sending on the other. The
-  // words are halves too, so no screen ever shows more than two tiles.
+  // Two halves, in steps. Everything stays in one fixed order (Words, A to Z, Space, Delete,
+  // Speak, Send, Clear) so each half is a plain range, but the split follows how often each part is
+  // needed, not how many it holds: common letters, Space and the word suggestions sit fewer looks
+  // deep than Q or Z. Each half is either one step or two more halves, so no screen shows more than
+  // two tiles. scripts/validation/eye-typing-sim.mjs measures the effect.
   const w = words(text, 4);
   const wordSteps = "options" in w && w.options.length > 1 ? { ...halves(w.options, "g-words"), label: "Words", bn: "শব্দ" } : "options" in w ? w.options[0] : w;
-  const extras = halves([SPACE, DELETE, wordSteps, SPEAK, SEND, CLEAR], "g-x");
-  return group("spell", "", "", [halves(range("a", "m"), "g-am"), halves([...range("n", "z"), extras], "g-nz")]);
+  const order = [...("options" in w ? [wordSteps] : []), ...LETTERS.map(key), SPACE, DELETE, SPEAK, SEND, CLEAR];
+  return { ...weightedHalves(order, "g-h"), id: "spell", label: "", bn: "" };
+}
+
+/** How often each step is needed while typing (English letter frequencies, per 100 letters). */
+const FREQ = { a: 8.2, b: 1.5, c: 2.8, d: 4.3, e: 12.7, f: 2.2, g: 2.0, h: 6.1, i: 7.0, j: 0.2, k: 0.8, l: 4.0, m: 2.4, n: 6.7, o: 7.5, p: 1.9, q: 0.1, r: 6.0, s: 6.3, t: 9.1, u: 2.8, v: 1.0, w: 2.4, x: 0.2, y: 2.0, z: 0.1 };
+const weightOf = (s) => (s.act?.kind === "letter" ? FREQ[s.act.ch] : s.id === "k-space" ? 18 : s.id === "k-delete" ? 4 : s.id.startsWith("g-words") || s.id.startsWith("w-") ? 20 : 1);
+/** Halves of a fixed order, split where the two sides are needed about equally often. */
+function weightedHalves(steps, id) {
+  if (steps.length === 1) return steps[0];
+  const ws = steps.map(weightOf), total = ws.reduce((a, b) => a + b, 0);
+  let acc = 0, cut = 1, best = Infinity;
+  for (let i = 1; i < steps.length; i++) {
+    acc += ws[i - 1];
+    const gap = Math.abs(total - 2 * acc);
+    if (gap < best) (best = gap), (cut = i);
+  }
+  return group(id, labelFor(steps), "", [weightedHalves(steps.slice(0, cut), `${id}a`), weightedHalves(steps.slice(cut), `${id}b`)]);
 }
 
 /** The group reached by following `path` (group ids) from `root`. */

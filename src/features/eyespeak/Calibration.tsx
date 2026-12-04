@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { CAPTURE, CHECK_CAPTURE, CHECK_TARGETS, calibrationTargets, fitGazeModel, validateGazeModel } from "./gaze";
+import { CAPTURE, CHECK_CAPTURE, CHECK_TARGETS, boardFor, calibrationTargets, fitGazeModel, validateGazeModel } from "./gaze";
+import { pilotLog } from "@/features/pilot/log";
 import type { Features, GazeModel, Sample, Validation } from "./gaze";
 
 /** Gaze features for each face result, with how open the eyes are (for slow-blink clicks). */
@@ -66,6 +67,7 @@ export function Calibration({ mode, model: existing, feed, onDone, onCancel }: {
           done.current = true;
           feed(null);
           const validation = validateGazeModel(model.current, check.current) as Validation;
+          pilotLog("gaze_check", { meanError: validation.meanError, p90Error: validation.p90Error, passed: validation.passed, board: boardFor(validation), samples: validation.samples });
           cb.current.onDone({ model: { ...model.current!, validation }, validation, check: check.current });
           return;
         }

@@ -5,6 +5,7 @@ import { useRequests } from "@/features/requests/RequestProvider";
 import { speak } from "@/features/speech/speak";
 import { cn } from "@/lib/cn";
 import { LongBlink, tileBefore } from "./cursor-logic.js";
+import { pilotLog } from "@/features/pilot/log";
 import { BOARDS, CONFIRM_TILES, DwellSelector, HALF_STEPS, TileTracker, isGroup, predictGaze, smoothPoint, stepAt, wordsIn } from "./gaze";
 import { applyAct, spellTree, tidy } from "./speller.js";
 import type { BoardSize, GazeModel, Group, Step } from "./gaze";
@@ -110,6 +111,9 @@ export function Board({
   const back = useCallback(() => setPath((p) => (p.length ? p.slice(0, -1) : p)), []);
   const choose = useCallback(
     (step: Step) => {
+      // Pilot log (off unless opted in): which kind of pick, never the words. "No" and Back/Delete
+      // are the person correcting a wrong pick, which is what the pilot needs to count.
+      pilotLog("gaze_pick", { board: scan ? "scan" : steps ? "steps" : String(size), spelling: !!spell, pick: step.id === "confirm-yes" ? "confirm_yes" : step.id === "confirm-no" ? "confirm_no" : isGroup(step) ? "group" : step.act?.kind ?? (step.need ? "need" : "word") });
       if (isGroup(step)) return setPath((p) => [...p, step.id]);
       if (step.act?.kind === "back") return back();
       setPath((p) => (p.length ? [] : p));
@@ -137,7 +141,7 @@ export function Board({
         speak(step.say);
       }
     },
-    [confirm, cancel, propose, delivery, back, text],
+    [confirm, cancel, propose, delivery, back, text, scan, steps, size, spell],
   );
   // A typed message that was confirmed and sent (or recognised on this device) is cleared; one that
   // was cancelled stays, to change or send again.

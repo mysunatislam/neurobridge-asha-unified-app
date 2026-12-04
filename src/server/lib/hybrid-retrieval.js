@@ -78,6 +78,11 @@ export function createHybridRetriever({
   } = {}) {
     const local = retrieveKnowledge({ query, module, memories, limit });
     if (!enabled || typeof query !== "string" || !query.trim()) return local;
+    // Bangla questions stay with the in-app search, which also searches the guides' Bangla
+    // translation: on both Bangla sets the online index was scored on, it did as well or better
+    // (1.00 vs 0.91, 0.80 vs 0.60), and the index's English embedding model (gte-small) alone
+    // found the right guide for 19% of Bangla questions (docs/RETRIEVAL.md, 2026-12-04).
+    if (/[\u0980-\u09ff]/u.test(query) && local.some((s) => s.source === "app-guide")) return local;
     let data;
     try {
       data = await remote(query.slice(0, 1200), limit);

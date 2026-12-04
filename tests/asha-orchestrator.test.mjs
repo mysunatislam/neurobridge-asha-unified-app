@@ -59,7 +59,7 @@ test("conversation uses RAG evidence and exposes a verified orchestration trace"
     JSON.stringify({
       reply:
         "Three practiced blinks only propose a request; you confirm separately.",
-      source_ids: ["guide:facespeak:2"],
+      source_ids: ["guide:facespeak:3"],
       tool_calls: [],
     }),
   );

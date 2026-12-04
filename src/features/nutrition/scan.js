@@ -90,3 +90,21 @@ export function centreSquare(width, height, fraction = 0.8) {
   const side = Math.round(Math.min(width, height) * fraction);
   return { x: Math.round((width - side) / 2), y: Math.round((height - side) / 2), side };
 }
+
+/**
+ * Mixed plates: the model names one food per photo, but a plate of rice, dal and fish curry holds
+ * several. These are one-tap "Also on the plate?" chips, never added by themselves: foods among the
+ * model's top three guesses that ASHA has a record for, scoring at least `floor`, not already listed.
+ * On 785 public photos with two or more labelled foods (Open Images V7), these chips named 52% of the
+ * record foods on the plate (the single best guess alone: 20%), and 81% of chips named a food that
+ * was labelled present. Rice was offered on 27 of 29 rice plates (docs/NUTRITION_PUBLIC_DATA_VALIDATION.md).
+ */
+export const ALSO_ON_PLATE = Object.freeze({ max: 3, floor: 0.05 });
+export function alsoOnPlate(categories, have = [], rule = ALSO_ON_PLATE) {
+  const out = [];
+  for (const c of [...(categories ?? [])].filter((x) => x.label !== "not_food").sort((a, b) => b.score - a.score).slice(0, rule.max)) {
+    const dishId = suggestionFor(c.label);
+    if (dishId && c.score >= rule.floor && !have.includes(dishId) && !out.includes(dishId)) out.push(dishId);
+  }
+  return out;
+}

@@ -12,6 +12,8 @@ const {
   buildModelInput,
   upgradeLegacyFrame,
   classifyPose,
+  classifyPoseRule,
+  poseProbabilities,
   PoseTracker,
 } = vm.runInThisContext(
   "(function(module){" +
@@ -169,18 +171,32 @@ function bentHand(bends) {
   return lm;
 }
 
-test("pose preview: limits from the public-data validation (docs/validation)", () => {
+test("pose rule (the fallback): limits from the public-data validation (docs/validation)", () => {
   // A loosely folded little finger (about 50 on the openness scale) still counts as folded.
   const loose = bentHand([0, 0, Math.PI, 0.98]);
-  const openness = classifyPose(loose).openness;
+  const openness = classifyPoseRule(loose).openness;
   assert.ok(openness[4] > 30 && openness[4] < 60, `little finger openness ${openness[4]}`);
-  assert.equal(classifyPose(loose).name, "Two fingers extended");
+  assert.equal(classifyPoseRule(loose).name, "Two fingers extended");
   // Between the two limits the finger is undecided, so no pose is named.
   const half = bentHand([0, 0, Math.PI, 0.7]);
-  const o = classifyPose(half).openness[4];
+  const o = classifyPoseRule(half).openness[4];
   assert.ok(o > 60 && o < 80, `little finger openness ${o}`);
-  assert.equal(classifyPose(half).name, "Other hand pose");
+  assert.equal(classifyPoseRule(half).name, "Other hand pose");
   // Middle, ring and little finger is also three fingers.
-  assert.equal(classifyPose(hand(0, [0, 1, 1, 1])).name, "Three fingers extended");
-  assert.equal(classifyPose(hand(0, [1, 1, 1, 0])).name, "Three fingers extended");
+  assert.equal(classifyPoseRule(hand(0, [0, 1, 1, 1])).name, "Three fingers extended");
+  assert.equal(classifyPoseRule(hand(0, [1, 1, 1, 0])).name, "Three fingers extended");
+});
+
+test("learned pose reader names real held-out hands (MediaPipe RPS sample, landmarks only)", () => {
+  const { hands } = JSON.parse(fs.readFileSync(new URL("./fixtures/rps-hand-landmarks.json", import.meta.url), "utf8"));
+  const toLm = (a) => a.map(([x, y, z]) => ({ x, y, z }));
+  let right = 0;
+  for (const h of hands) {
+    const p = poseProbabilities(toLm(h.lm));
+    assert.ok(p.every(Number.isFinite) && Math.abs(p.reduce((a, b) => a + b, 0) - 1) < 1e-9);
+    if (classifyPose(toLm(h.lm)).name === h.truth) right++;
+  }
+  assert.ok(right >= hands.length - 1, `${right}/${hands.length} right`);
+  // A hand it cannot read still falls back to the rule rather than guessing.
+  assert.equal(classifyPose([]).name, "Unclear");
 });

@@ -12,6 +12,7 @@
 // path; it says nothing about accuracy on a real person, which the page measures for each person.
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
+import { route, spellTree } from "../src/features/eyespeak/speller.js";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
@@ -251,11 +252,10 @@ async function startEyes(page) {
   await page.getByRole("button", { name: "Close" }).click();
   await page.getByTestId("open-spell").click();
   await page.locator("[data-testid=gaze-board][data-spell][data-size='steps']").waitFor();
-  assert.deepEqual(await tileIds(page), ["g-am", "g-nz"]);
-  for (let i = 0; i < 6 && !(await page.locator('[data-tile="k-a"]').count()); i++) await page.locator("[data-tile]").first().click();
-  await page.locator('[data-tile="k-a"]').click();
+  assert.deepEqual(await tileIds(page), ["g-ha", "g-hb"]);
+  for (const id of route(spellTree(2, ""), "k-a")) await page.locator(`[data-tile="${id}"]`).click();
   assert.equal(await page.getByTestId("spell-text").getAttribute("data-text"), "a");
-  assert.deepEqual(await tileIds(page), ["g-am", "g-nz"], "after a letter, the halves start from the top");
+  assert.deepEqual(await tileIds(page), ["g-ha", "g-hb"], "after a letter, the halves start from the top");
   await context.close();
 }
 

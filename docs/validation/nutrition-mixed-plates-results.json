@@ -1,0 +1,582 @@
+{
+ "centre top3 floor0": {
+  "A": {
+   "photos": 286,
+   "foodsFound": 0.731,
+   "allFound": 0.57,
+   "twoFound": 0.591,
+   "namesPerPhoto": 2.75,
+   "knownWrongPerPhoto": 0.175,
+   "rice": "13/13"
+  },
+  "B": {
+   "photos": 290,
+   "foodsFound": 0.732,
+   "allFound": 0.538,
+   "twoFound": 0.562,
+   "namesPerPhoto": 2.7,
+   "knownWrongPerPhoto": 0.172,
+   "rice": "15/16"
+  },
+  "all": {
+   "photos": 576,
+   "foodsFound": 0.732,
+   "allFound": 0.554,
+   "twoFound": 0.576,
+   "namesPerPhoto": 2.72,
+   "knownWrongPerPhoto": 0.174,
+   "rice": "28/29"
+  }
+ },
+ "centre top3 floor0.05": {
+  "A": {
+   "photos": 286,
+   "foodsFound": 0.585,
+   "allFound": 0.294,
+   "twoFound": 0.308,
+   "namesPerPhoto": 1.74,
+   "knownWrongPerPhoto": 0.098,
+   "rice": "12/13"
+  },
+  "B": {
+   "photos": 290,
+   "foodsFound": 0.6,
+   "allFound": 0.307,
+   "twoFound": 0.324,
+   "namesPerPhoto": 1.75,
+   "knownWrongPerPhoto": 0.131,
+   "rice": "15/16"
+  },
+  "all": {
+   "photos": 576,
+   "foodsFound": 0.593,
+   "allFound": 0.3,
+   "twoFound": 0.316,
+   "namesPerPhoto": 1.75,
+   "knownWrongPerPhoto": 0.115,
+   "rice": "27/29"
+  }
+ },
+ "centre top3 floor0.1": {
+  "A": {
+   "photos": 286,
+   "foodsFound": 0.551,
+   "allFound": 0.234,
+   "twoFound": 0.248,
+   "namesPerPhoto": 1.55,
+   "knownWrongPerPhoto": 0.087,
+   "rice": "12/13"
+  },
+  "B": {
+   "photos": 290,
+   "foodsFound": 0.547,
+   "allFound": 0.214,
+   "twoFound": 0.228,
+   "namesPerPhoto": 1.5,
+   "knownWrongPerPhoto": 0.11,
+   "rice": "15/16"
+  },
+  "all": {
+   "photos": 576,
+   "foodsFound": 0.549,
+   "allFound": 0.224,
+   "twoFound": 0.238,
+   "namesPerPhoto": 1.52,
+   "knownWrongPerPhoto": 0.099,
+   "rice": "27/29"
+  }
+ },
+ "centre top3 floor0.2": {
+  "A": {
+   "photos": 286,
+   "foodsFound": 0.493,
+   "allFound": 0.154,
+   "twoFound": 0.171,
+   "namesPerPhoto": 1.27,
+   "knownWrongPerPhoto": 0.063,
+   "rice": "11/13"
+  },
+  "B": {
+   "photos": 290,
+   "foodsFound": 0.487,
+   "allFound": 0.124,
+   "twoFound": 0.131,
+   "namesPerPhoto": 1.21,
+   "knownWrongPerPhoto": 0.083,
+   "rice": "13/16"
+  },
+  "all": {
+   "photos": 576,
+   "foodsFound": 0.49,
+   "allFound": 0.139,
+   "twoFound": 0.151,
+   "namesPerPhoto": 1.24,
+   "knownWrongPerPhoto": 0.073,
+   "rice": "24/29"
+  }
+ },
+ "centre top3 floor0.3": {
+  "A": {
+   "photos": 286,
+   "foodsFound": 0.433,
+   "allFound": 0.073,
+   "twoFound": 0.073,
+   "namesPerPhoto": 1.07,
+   "knownWrongPerPhoto": 0.045,
+   "rice": "10/13"
+  },
+  "B": {
+   "photos": 290,
+   "foodsFound": 0.445,
+   "allFound": 0.069,
+   "twoFound": 0.072,
+   "namesPerPhoto": 1.07,
+   "knownWrongPerPhoto": 0.069,
+   "rice": "13/16"
+  },
+  "all": {
+   "photos": 576,
+   "foodsFound": 0.439,
+   "allFound": 0.071,
+   "twoFound": 0.073,
+   "namesPerPhoto": 1.07,
+   "knownWrongPerPhoto": 0.057,
+   "rice": "23/29"
+  }
+ },
+ "centre top5 floor0": {
+  "A": {
+   "photos": 286,
+   "foodsFound": 0.813,
+   "allFound": 0.692,
+   "twoFound": 0.727,
+   "namesPerPhoto": 4.67,
+   "knownWrongPerPhoto": 0.224,
+   "rice": "13/13"
+  },
+  "B": {
+   "photos": 290,
+   "foodsFound": 0.816,
+   "allFound": 0.662,
+   "twoFound": 0.707,
+   "namesPerPhoto": 4.61,
+   "knownWrongPerPhoto": 0.221,
+   "rice": "16/16"
+  },
+  "all": {
+   "photos": 576,
+   "foodsFound": 0.814,
+   "allFound": 0.677,
+   "twoFound": 0.717,
+   "namesPerPhoto": 4.64,
+   "knownWrongPerPhoto": 0.222,
+   "rice": "29/29"
+  }
+ },
+ "centre top5 floor0.05": {
+  "A": {
+   "photos": 286,
+   "foodsFound": 0.595,
+   "allFound": 0.308,
+   "twoFound": 0.322,
+   "namesPerPhoto": 1.9,
+   "knownWrongPerPhoto": 0.105,
+   "rice": "12/13"
+  },
+  "B": {
+   "photos": 290,
+   "foodsFound": 0.617,
+   "allFound": 0.321,
+   "twoFound": 0.341,
+   "namesPerPhoto": 1.91,
+   "knownWrongPerPhoto": 0.145,
+   "rice": "16/16"
+  },
+  "all": {
+   "photos": 576,
+   "foodsFound": 0.606,
+   "allFound": 0.314,
+   "twoFound": 0.332,
+   "namesPerPhoto": 1.9,
+   "knownWrongPerPhoto": 0.125,
+   "rice": "28/29"
+  }
+ },
+ "centre top5 floor0.1": {
+  "A": {
+   "photos": 286,
+   "foodsFound": 0.556,
+   "allFound": 0.238,
+   "twoFound": 0.252,
+   "namesPerPhoto": 1.57,
+   "knownWrongPerPhoto": 0.091,
+   "rice": "12/13"
+  },
+  "B": {
+   "photos": 290,
+   "foodsFound": 0.548,
+   "allFound": 0.217,
+   "twoFound": 0.231,
+   "namesPerPhoto": 1.52,
+   "knownWrongPerPhoto": 0.117,
+   "rice": "15/16"
+  },
+  "all": {
+   "photos": 576,
+   "foodsFound": 0.552,
+   "allFound": 0.227,
+   "twoFound": 0.241,
+   "namesPerPhoto": 1.55,
+   "knownWrongPerPhoto": 0.104,
+   "rice": "27/29"
+  }
+ },
+ "centre top5 floor0.2": {
+  "A": {
+   "photos": 286,
+   "foodsFound": 0.493,
+   "allFound": 0.154,
+   "twoFound": 0.171,
+   "namesPerPhoto": 1.27,
+   "knownWrongPerPhoto": 0.063,
+   "rice": "11/13"
+  },
+  "B": {
+   "photos": 290,
+   "foodsFound": 0.487,
+   "allFound": 0.124,
+   "twoFound": 0.131,
+   "namesPerPhoto": 1.21,
+   "knownWrongPerPhoto": 0.083,
+   "rice": "13/16"
+  },
+  "all": {
+   "photos": 576,
+   "foodsFound": 0.49,
+   "allFound": 0.139,
+   "twoFound": 0.151,
+   "namesPerPhoto": 1.24,
+   "knownWrongPerPhoto": 0.073,
+   "rice": "24/29"
+  }
+ },
+ "centre top5 floor0.3": {
+  "A": {
+   "photos": 286,
+   "foodsFound": 0.433,
+   "allFound": 0.073,
+   "twoFound": 0.073,
+   "namesPerPhoto": 1.07,
+   "knownWrongPerPhoto": 0.045,
+   "rice": "10/13"
+  },
+  "B": {
+   "photos": 290,
+   "foodsFound": 0.445,
+   "allFound": 0.069,
+   "twoFound": 0.072,
+   "namesPerPhoto": 1.07,
+   "knownWrongPerPhoto": 0.069,
+   "rice": "13/16"
+  },
+  "all": {
+   "photos": 576,
+   "foodsFound": 0.439,
+   "allFound": 0.071,
+   "twoFound": 0.073,
+   "namesPerPhoto": 1.07,
+   "knownWrongPerPhoto": 0.057,
+   "rice": "23/29"
+  }
+ },
+ "crops top3 floor0": {
+  "A": {
+   "photos": 286,
+   "foodsFound": 0.728,
+   "allFound": 0.559,
+   "twoFound": 0.594,
+   "namesPerPhoto": 2.78,
+   "knownWrongPerPhoto": 0.171,
+   "rice": "12/13"
+  },
+  "B": {
+   "photos": 290,
+   "foodsFound": 0.754,
+   "allFound": 0.562,
+   "twoFound": 0.586,
+   "namesPerPhoto": 2.73,
+   "knownWrongPerPhoto": 0.176,
+   "rice": "16/16"
+  },
+  "all": {
+   "photos": 576,
+   "foodsFound": 0.741,
+   "allFound": 0.561,
+   "twoFound": 0.59,
+   "namesPerPhoto": 2.75,
+   "knownWrongPerPhoto": 0.174,
+   "rice": "28/29"
+  }
+ },
+ "crops top3 floor0.05": {
+  "A": {
+   "photos": 286,
+   "foodsFound": 0.68,
+   "allFound": 0.469,
+   "twoFound": 0.5,
+   "namesPerPhoto": 2.29,
+   "knownWrongPerPhoto": 0.14,
+   "rice": "12/13"
+  },
+  "B": {
+   "photos": 290,
+   "foodsFound": 0.702,
+   "allFound": 0.455,
+   "twoFound": 0.479,
+   "namesPerPhoto": 2.27,
+   "knownWrongPerPhoto": 0.155,
+   "rice": "16/16"
+  },
+  "all": {
+   "photos": 576,
+   "foodsFound": 0.691,
+   "allFound": 0.462,
+   "twoFound": 0.49,
+   "namesPerPhoto": 2.28,
+   "knownWrongPerPhoto": 0.148,
+   "rice": "28/29"
+  }
+ },
+ "crops top3 floor0.1": {
+  "A": {
+   "photos": 286,
+   "foodsFound": 0.658,
+   "allFound": 0.434,
+   "twoFound": 0.462,
+   "namesPerPhoto": 2.15,
+   "knownWrongPerPhoto": 0.136,
+   "rice": "12/13"
+  },
+  "B": {
+   "photos": 290,
+   "foodsFound": 0.679,
+   "allFound": 0.417,
+   "twoFound": 0.441,
+   "namesPerPhoto": 2.13,
+   "knownWrongPerPhoto": 0.155,
+   "rice": "16/16"
+  },
+  "all": {
+   "photos": 576,
+   "foodsFound": 0.669,
+   "allFound": 0.425,
+   "twoFound": 0.451,
+   "namesPerPhoto": 2.14,
+   "knownWrongPerPhoto": 0.146,
+   "rice": "28/29"
+  }
+ },
+ "crops top3 floor0.2": {
+  "A": {
+   "photos": 286,
+   "foodsFound": 0.617,
+   "allFound": 0.357,
+   "twoFound": 0.381,
+   "namesPerPhoto": 1.88,
+   "knownWrongPerPhoto": 0.119,
+   "rice": "12/13"
+  },
+  "B": {
+   "photos": 290,
+   "foodsFound": 0.647,
+   "allFound": 0.366,
+   "twoFound": 0.383,
+   "namesPerPhoto": 1.91,
+   "knownWrongPerPhoto": 0.134,
+   "rice": "16/16"
+  },
+  "all": {
+   "photos": 576,
+   "foodsFound": 0.632,
+   "allFound": 0.361,
+   "twoFound": 0.382,
+   "namesPerPhoto": 1.89,
+   "knownWrongPerPhoto": 0.127,
+   "rice": "28/29"
+  }
+ },
+ "crops top3 floor0.3": {
+  "A": {
+   "photos": 286,
+   "foodsFound": 0.572,
+   "allFound": 0.273,
+   "twoFound": 0.297,
+   "namesPerPhoto": 1.68,
+   "knownWrongPerPhoto": 0.098,
+   "rice": "12/13"
+  },
+  "B": {
+   "photos": 290,
+   "foodsFound": 0.605,
+   "allFound": 0.303,
+   "twoFound": 0.314,
+   "namesPerPhoto": 1.69,
+   "knownWrongPerPhoto": 0.128,
+   "rice": "15/16"
+  },
+  "all": {
+   "photos": 576,
+   "foodsFound": 0.589,
+   "allFound": 0.288,
+   "twoFound": 0.306,
+   "namesPerPhoto": 1.69,
+   "knownWrongPerPhoto": 0.113,
+   "rice": "27/29"
+  }
+ },
+ "crops top5 floor0": {
+  "A": {
+   "photos": 286,
+   "foodsFound": 0.826,
+   "allFound": 0.717,
+   "twoFound": 0.762,
+   "namesPerPhoto": 4.68,
+   "knownWrongPerPhoto": 0.231,
+   "rice": "12/13"
+  },
+  "B": {
+   "photos": 290,
+   "foodsFound": 0.844,
+   "allFound": 0.707,
+   "twoFound": 0.748,
+   "namesPerPhoto": 4.61,
+   "knownWrongPerPhoto": 0.221,
+   "rice": "16/16"
+  },
+  "all": {
+   "photos": 576,
+   "foodsFound": 0.835,
+   "allFound": 0.712,
+   "twoFound": 0.755,
+   "namesPerPhoto": 4.64,
+   "knownWrongPerPhoto": 0.226,
+   "rice": "28/29"
+  }
+ },
+ "crops top5 floor0.05": {
+  "A": {
+   "photos": 286,
+   "foodsFound": 0.733,
+   "allFound": 0.545,
+   "twoFound": 0.584,
+   "namesPerPhoto": 2.95,
+   "knownWrongPerPhoto": 0.178,
+   "rice": "12/13"
+  },
+  "B": {
+   "photos": 290,
+   "foodsFound": 0.754,
+   "allFound": 0.534,
+   "twoFound": 0.569,
+   "namesPerPhoto": 2.95,
+   "knownWrongPerPhoto": 0.179,
+   "rice": "16/16"
+  },
+  "all": {
+   "photos": 576,
+   "foodsFound": 0.744,
+   "allFound": 0.54,
+   "twoFound": 0.576,
+   "namesPerPhoto": 2.95,
+   "knownWrongPerPhoto": 0.179,
+   "rice": "28/29"
+  }
+ },
+ "crops top5 floor0.1": {
+  "A": {
+   "photos": 286,
+   "foodsFound": 0.69,
+   "allFound": 0.469,
+   "twoFound": 0.503,
+   "namesPerPhoto": 2.55,
+   "knownWrongPerPhoto": 0.164,
+   "rice": "12/13"
+  },
+  "B": {
+   "photos": 290,
+   "foodsFound": 0.716,
+   "allFound": 0.472,
+   "twoFound": 0.503,
+   "namesPerPhoto": 2.53,
+   "knownWrongPerPhoto": 0.172,
+   "rice": "16/16"
+  },
+  "all": {
+   "photos": 576,
+   "foodsFound": 0.703,
+   "allFound": 0.47,
+   "twoFound": 0.503,
+   "namesPerPhoto": 2.54,
+   "knownWrongPerPhoto": 0.168,
+   "rice": "28/29"
+  }
+ },
+ "crops top5 floor0.2": {
+  "A": {
+   "photos": 286,
+   "foodsFound": 0.627,
+   "allFound": 0.371,
+   "twoFound": 0.395,
+   "namesPerPhoto": 1.97,
+   "knownWrongPerPhoto": 0.126,
+   "rice": "12/13"
+  },
+  "B": {
+   "photos": 290,
+   "foodsFound": 0.654,
+   "allFound": 0.372,
+   "twoFound": 0.397,
+   "namesPerPhoto": 2.01,
+   "knownWrongPerPhoto": 0.134,
+   "rice": "16/16"
+  },
+  "all": {
+   "photos": 576,
+   "foodsFound": 0.64,
+   "allFound": 0.372,
+   "twoFound": 0.396,
+   "namesPerPhoto": 1.99,
+   "knownWrongPerPhoto": 0.13,
+   "rice": "28/29"
+  }
+ },
+ "crops top5 floor0.3": {
+  "A": {
+   "photos": 286,
+   "foodsFound": 0.574,
+   "allFound": 0.276,
+   "twoFound": 0.301,
+   "namesPerPhoto": 1.7,
+   "knownWrongPerPhoto": 0.098,
+   "rice": "12/13"
+  },
+  "B": {
+   "photos": 290,
+   "foodsFound": 0.605,
+   "allFound": 0.303,
+   "twoFound": 0.314,
+   "namesPerPhoto": 1.71,
+   "knownWrongPerPhoto": 0.128,
+   "rice": "15/16"
+  },
+  "all": {
+   "photos": 576,
+   "foodsFound": 0.59,
+   "allFound": 0.29,
+   "twoFound": 0.307,
+   "namesPerPhoto": 1.7,
+   "knownWrongPerPhoto": 0.113,
+   "rice": "27/29"
+  }
+ }
+}

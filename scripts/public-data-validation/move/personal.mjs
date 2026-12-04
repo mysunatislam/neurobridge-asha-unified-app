@@ -1,0 +1,22 @@
+import { clips, score, load } from "./grid.mjs";
+const PAIRS = [["squat", "squat"], ["push_up", "wall_pushup"], ["front_raises", "arm_raise"], ["lunge", "squat"]];
+const CROSS = [["front_raises", "squat"], ["push_up", "squat"], ["squat", "wall_pushup"], ["front_raises", "wall_pushup"], ["squat", "arm_raise"], ["lunge", "arm_raise"], ["situp", "squat"], ["jumping_jacks", "squat"], ["exercising_arm", "arm_raise"], ["situp", "wall_pushup"]];
+const base = await load([]);
+const frame = (c, p) => ({ timestamp: p[0], landmarks: p[1]?.map(([x, y, v, q]) => ({ x, y, visibility: v, presence: q })), personCount: p[1] ? 1 : 0, width: c.d.w, height: c.d.h });
+const quality = (ex, c) => { const d = base.createDetector(ex, { personalRange: false }); for (const p of c.d.frames) d.update(frame(c, p)); return d.quality(); };
+const inView = {}; for (const [cls, ex] of PAIRS) inView[cls + ex] = new Set(clips[cls].filter((c) => quality(ex, c) >= 0.9).map((c) => c.k));
+const evalMod = (mod, split, opts) => { const out = {}; for (const [cls, ex] of PAIRS) { const L = clips[cls].filter((c) => c.split === split); const V = L.filter((c) => inView[cls + ex].has(c.k));
+  const a = score(mod, ex, L, opts), b = score(mod, ex, V, opts); out[`${cls}->${ex}`] = { all: { N: a.N, mae: +a.mae.toFixed(2), ob1: +a.ob1.toFixed(2), over: +a.over.toFixed(2), zero: +a.zero.toFixed(2), ratio: +a.ratio.toFixed(2) }, view: { N: b.N, mae: +b.mae.toFixed(2), ob1: +b.ob1.toFixed(2), over: +b.over.toFixed(2), ratio: +b.ratio.toFixed(2) } }; } return out; };
+const falseReps = (mod, opts) => { let n = 0, clipsAny = 0, N = 0; for (const [cls, ex] of CROSS) for (const c of clips[cls]) { const d = mod.createDetector(ex, opts); for (const p of c.d.frames) d.update(frame(c, p)); n += d.reps; clipsAny += d.reps > 0; N++; } return { clips: N, clipsAny, reps: n, perMin: +(n / (N * 10 / 60)).toFixed(2) }; };
+const obj = (r) => Object.values(r).reduce((s, v) => s + v.all.mae, 0);
+const grid = []; for (const after of [1, 2, 3]) for (const keep of [0.75, 0.85, 0.95]) for (const minSpan of [0.3, 0.5, 0.7]) grid.push({ after, keep, minSpan });
+const res = [];
+for (const g of grid) { const m = await load([["Object.freeze({ after: 2, keep: 0.85, minSpan: 0.5 })", `Object.freeze(${JSON.stringify(g)})`]]); res.push({ g, m, train: obj(evalMod(m, "train", {})) }); }
+res.sort((a, b) => a.train - b.train);
+const off = evalMod(base, "train", { personalRange: false });
+console.log("train MAE sum off", obj(off).toFixed(2), "| top:", res.slice(0, 5).map((r) => JSON.stringify(r.g) + " " + r.train.toFixed(2)).join(" ; "), "| current", res.find((r) => r.g.after === 2 && r.g.keep === 0.85 && r.g.minSpan === 0.5).train.toFixed(2));
+const best = res[0];
+console.log("PICK", JSON.stringify(best.g));
+console.log("VAL off", JSON.stringify(evalMod(base, "val", { personalRange: false })));
+console.log("VAL on ", JSON.stringify(evalMod(best.m, "val", {})));
+console.log("FALSE off", JSON.stringify(falseReps(base, { personalRange: false })), "on", JSON.stringify(falseReps(best.m, {})));

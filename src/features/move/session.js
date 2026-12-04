@@ -37,9 +37,9 @@ const HEART_WARM_MS = 120000;
 
 export class WorkoutSession {
   /**
-   * @param {{program: import("./catalog.js").WorkoutProgram & {limits?: unknown}, mode?: "camera"|"manual", screening: any, language?: "en"|"bn", region?: string, wallClock?: () => number, tracked?: (id: string) => boolean, practiceTarget?: (id: string) => number, autoNext?: boolean}} options
+   * @param {{program: import("./catalog.js").WorkoutProgram & {limits?: unknown}, mode?: "camera"|"manual", screening: any, language?: "en"|"bn", region?: string, wallClock?: () => number, tracked?: (id: string) => boolean, practiceTarget?: (id: string) => number, autoNext?: boolean, onSet?: (record: Record<string, unknown>) => void}} options
    */
-  constructor({ program, mode = "camera", screening, language = "en", region = "BD", wallClock = () => Date.now(), tracked = () => false, practiceTarget = () => 1, autoNext = false }) {
+  constructor({ program, mode = "camera", screening, language = "en", region = "BD", wallClock = () => Date.now(), tracked = () => false, practiceTarget = () => 1, autoNext = false, onSet = null }) {
     validateProgram(program);
     this.program = program;
     this.mode = mode === "manual" ? "manual" : "camera";
@@ -50,6 +50,7 @@ export class WorkoutSession {
     this.tracked = tracked;
     this.practiceTarget = practiceTarget;
     this.autoNext = !!autoNext;
+    this.onSet = typeof onSet === "function" ? onSet : null;
     this.state = "NOT_STARTED";
     this.resumeTo = null;
     this.index = 0;
@@ -300,6 +301,7 @@ export class WorkoutSession {
     const t = result?.t;
     if (!Number.isFinite(t)) return this;
     if (this.state === "CAMERA_SETUP") return this.framing(result, t), this;
+    this.notePersonalRange(result);
     if (this.state === "PRACTICE") {
       this.framing(result, t);
       // Practice is shown and praised, never counted.
@@ -348,6 +350,15 @@ export class WorkoutSession {
     }
     if (result.counted) this.addRep("camera");
     return this;
+  }
+
+  /** The detector moved the target to this person's own reach: say so once, and keep it with the results. */
+  notePersonalRange(result) {
+    if (!result?.adapted || !result.personalRange || !this.results[this.index]) return;
+    if (this.state !== "PRACTICE" && this.state !== "EXERCISE") return;
+    this.results[this.index].personalTarget = result.personalRange.target;
+    this.log("CUE", "camera", { reason: "personal_range", target: result.personalRange.target });
+    this.say(this.language === "bn" ? "আপনি যতটা নড়াতে পারেন, এখন সেভাবেই গোনা হবে।" : "I've matched the counting to how far you move. Keep going at your own pace.");
   }
 
   addRep(source) {
@@ -405,6 +416,12 @@ export class WorkoutSession {
       const { camera, manual } = this.repsBy;
       const countedBy = camera && manual ? "camera and manual" : camera ? "camera" : manual ? "manual" : this.cameraCounting ? "camera" : "manual";
       r.sets.push({ reps: this.reps, targetReps: this.step.targetReps ?? null, partials: this.partials, camera, manual, countedBy, ...extra });
+    }
+    // Numbers for the opt-in pilot log: what the camera counted next to what the person added by hand.
+    try {
+      this.onSet?.({ exercise: r.exerciseId, cameraCounting: this.cameraCounting, ...r.sets[r.sets.length - 1], personalTarget: r.personalTarget ?? null, trackFrames: r.track.frames, trackClear: r.track.clear });
+    } catch {
+      /* the log must never stop a workout */
     }
   }
 

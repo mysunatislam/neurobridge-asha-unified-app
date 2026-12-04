@@ -92,3 +92,28 @@ The app asks for a body reading every 50 ms (20 a second) while an exercise need
 - Floor push-ups, gym front raises and lunges stand in for wall push-ups, arm raises and supported lunges. Chair squats, sit-to-stand, heel raises, glute bridges and the face and hand exercises have no public rep-count video here and are **not** validated by this run.
 - Thresholds are camera-plane angles, not goniometer angles. Volunteers filmed with ASHA's own set-up, plus clinician-set ranges, are still needed.
 - All 52 Move unit tests pass with the new values. `tests/move-browser.mjs` times out on one click in the Bangla phone layout (the Next.js dev badge covers the button); this also happens on the code before this change.
+
+## Personal range (detectors 1.4.0, 2026-12-02)
+
+What changed: when someone stops short of the demo target twice in about the same place, the target
+moves to 85% of their typical reach, never below half the demo range and never for a clinician's own
+limits. The person hears "I've matched the counting to how far you move" once. This is for people
+with less movement than the demo values assume.
+
+Checked on the same Countix clips, re-extracted (932 clips: 396 squat, push-up and front-raise clips
+of the right exercise, 1,303 runs of a detector on a different exercise). Scripts:
+`scripts/public-data-validation/move/personal.mjs` (setting search on train clips, report on held-out
+validation clips) and `cur.mjs` (false counts with the shipped setting).
+
+- **No measurable change on gym video, as expected.** Healthy people in these clips do full
+  repetitions, so the range adapted on only 21 of 396 right-exercise clips. Held-out error with it on
+  versus off: squat 1.54 vs 1.54, wall push-up 2.34 vs 2.34, arm raise 1.44 vs 1.46, lunge through the
+  squat counter 2.11 vs 2.14. The best setting on the training clips (adapt after one partial, 75% of
+  reach) gained only 0.14 reps summed over four exercises, so the more cautious setting was kept.
+- **Cost:** on clips of a different exercise, false repetitions rose from 499 to 512 (2.6%), because
+  the easier target sometimes fits an unrelated movement. These cross-exercise counts were already
+  high before this change (270 of 1,303 runs count something); in the app the person chooses the
+  exercise, so this is the case of moving differently from the one chosen.
+- **What public video can't show:** whether people with limited movement get counted correctly. That
+  needs the pilot. With the pilot log on, every set records camera reps, manual +1 taps, partials and
+  the personal target, which is exactly that comparison.
