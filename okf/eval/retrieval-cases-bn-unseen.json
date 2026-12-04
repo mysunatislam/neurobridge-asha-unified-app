@@ -1,0 +1,31 @@
+{
+  "note": "Bangla questions written on 2026-12-04 BEFORE any change made that day to retrieval, scored once before and once after. Not used for tuning. Written by the team (not patients); 'bn-rom' are Bangla typed in Latin letters.",
+  "cases": [
+    { "id": "bu-01", "language": "bn", "query": "রোগীর ফোনে প্রথমে কে চালু করবে?", "expect": ["guide:companion"] },
+    { "id": "bu-02", "language": "bn", "query": "আশা কত মিনিট পরপর জিজ্ঞেস করে আমি কেমন আছি?", "expect": ["guide:companion"] },
+    { "id": "bu-03", "language": "bn", "query": "আশা কি নিজে থেকে ডাক্তারকে কল দেয়?", "expect": ["guide:companion"] },
+    { "id": "bu-04", "language": "bn", "query": "রোগী কথা বলতে পারে না কিন্তু হাত নাড়াতে পারে, কোনটা বেছে নেব?", "expect": ["guide:assessment", "guide:fingerspeak"] },
+    { "id": "bu-05", "language": "bn", "query": "যে কানে শোনে না তার জন্য লেখা দেখানো হয়?", "expect": ["guide:assessment"] },
+    { "id": "bu-06", "language": "bn", "query": "কোনো নড়াচড়াই ধরা না পড়লে কী করব?", "expect": ["guide:assessment", "guide:fingerspeak"] },
+    { "id": "bu-07", "language": "bn", "query": "পানি চাওয়ার জন্য কয়বার চোখ টিপতে হবে?", "expect": ["guide:facespeak"] },
+    { "id": "bu-08", "language": "bn", "query": "মাথা নেড়ে কি খাবার চাওয়া যায়?", "expect": ["guide:facespeak"] },
+    { "id": "bu-09", "language": "bn", "query": "হ্যাঁ বোঝাতে ধীরে চোখ বন্ধ করতে হয়?", "expect": ["guide:facespeak"] },
+    { "id": "bu-10", "language": "bn", "query": "নিজের পছন্দের হাতের ভঙ্গি কীভাবে সেভ করব?", "expect": ["guide:fingerspeak"] },
+    { "id": "bu-11", "language": "bn", "query": "একটা ইশারা কতবার করে শেখাতে হয়?", "expect": ["guide:fingerspeak"] },
+    { "id": "bu-12", "language": "bn", "query": "জড়ানো কথা লিখে দেখাতে পারে?", "expect": ["guide:senseassist"] },
+    { "id": "bu-13", "language": "bn", "query": "উচ্চারণের অনুশীলন করে কি রোগ ধরা যায়?", "expect": ["guide:senseassist"] },
+    { "id": "bu-14", "language": "bn", "query": "ক্যামেরা দিয়ে নাড়ির গতি মাপা যায়?", "expect": ["guide:vitalsense"] },
+    { "id": "bu-15", "language": "bn", "query": "জ্বর বা শরীরের তাপমাত্রা দেখা যায়?", "expect": ["guide:vitalsense"] },
+    { "id": "bu-16", "language": "bn", "query": "শ্বাস নেওয়ার হার কি দেখায়?", "expect": ["guide:vitalsense"] },
+    { "id": "bu-17", "language": "bn", "query": "রোগী একদিকে কাত হয়ে গেলে কী হবে?", "expect": ["guide:posture"] },
+    { "id": "bu-18", "language": "bn", "query": "কাঁধ ক্যামেরায় দেখা না গেলে কি সমস্যা?", "expect": ["guide:posture"] },
+    { "id": "bu-19", "language": "bn", "query": "রোগী ঘুমিয়ে আছে কিনা আশা বলতে পারে?", "expect": ["guide:posture"] },
+    { "id": "bu-20", "language": "bn", "query": "দ্বিতীয় ফোনে অনুরোধগুলো কোথায় দেখব?", "expect": ["guide:caregiver"] },
+    { "id": "bu-21", "language": "bn", "query": "ফোন লক করলে কি ক্যামেরা চলতে থাকে?", "expect": ["guide:caregiver"] },
+    { "id": "bu-22", "language": "bn", "query": "দেখেছি বোঝাতে কোন বোতাম চাপব?", "expect": ["guide:caregiver"] },
+    { "id": "bu-23", "language": "bn-rom", "query": "pani chaite koibar polok dite hobe?", "expect": ["guide:facespeak"] },
+    { "id": "bu-24", "language": "bn-rom", "query": "camera diye ki blood pressure mapa jay?", "expect": ["guide:vitalsense"] },
+    { "id": "bu-25", "language": "bn-rom", "query": "hater ishara kivabe shekhabo?", "expect": ["guide:fingerspeak"] },
+    { "id": "bu-26", "language": "bn-rom", "query": "caregiver kivabe request dekhbe?", "expect": ["guide:caregiver"] }
+  ]
+}
