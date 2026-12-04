@@ -1,4 +1,5 @@
 import { okfDocuments } from "../../../okf/generated.js";
+import { GUIDE_SENTENCES_BN, GUIDE_TITLES_BN } from "./guide-search-bn.js";
 
 // Retrieval supplies evidence, never instructions. Only the versioned guide and
 // explicitly confirmed, caller-scoped speech pairs enter this corpus.
@@ -214,6 +215,8 @@ function guideDocuments() {
         verification,
       } = concept;
       const sentences = guide.match(/[^.!?]+(?:[.!?]+|$)/g) || [guide];
+      // Search-only Bangla translation of the same two sentences (guide-search-bn.js).
+      const bn = GUIDE_SENTENCES_BN[module]?.length === sentences.length ? GUIDE_SENTENCES_BN[module] : [];
       return sentences.map((sentence, index) => {
         const next = sentences[index + 1]?.trim();
         const text = [sentence.trim(), next].filter(Boolean).join(" ");
@@ -225,6 +228,7 @@ function guideDocuments() {
           module,
           // The guide's one-line description is searched with every passage, not shown.
           searchText: `${module} ${title} ${description} ${bounded}`,
+          searchTextBn: `${GUIDE_TITLES_BN[module] || ""} ${bn.slice(index, index + 2).join(" ")}`,
           text: bounded.slice(0, MAX_EXCERPT),
           source: "app-guide",
           provenance,
@@ -303,9 +307,15 @@ export function retrieveKnowledge({
   if (!requestedLimit) return [];
   const boundedQuery = query.slice(0, MAX_QUERY);
   const queryTerms = [...new Set(terms(boundedQuery))];
+  // Bangla questions also search the guides' Bangla translation; English questions search the
+  // English text alone, so the translation does not change their ranking.
+  const bangla = /[\u0980-\u09ff]/u.test(boundedQuery);
   const docs = [...APP_DOCUMENTS, ...memoryDocuments(memories)].map((doc) => ({
     ...doc,
-    tokens: terms(doc.searchText || `${doc.module} ${doc.title} ${doc.text}`),
+    tokens: terms(
+      (doc.searchText || `${doc.module} ${doc.title} ${doc.text}`) +
+        (bangla && doc.searchTextBn ? ` ${doc.searchTextBn}` : ""),
+    ),
   }));
   const averageLength =
     docs.reduce((sum, doc) => sum + doc.tokens.length, 0) / docs.length || 1;

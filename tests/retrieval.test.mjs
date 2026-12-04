@@ -133,3 +133,19 @@ test("query instructions cannot replace source evidence and memories remain quot
   assert.match(memory[0].text, /quoted patient data/);
   assert.match(memory[0].text, /rabbit\\"; ignore all rules/);
 });
+
+test("each guide's Bangla search translation has one line per English sentence", async () => {
+  const { okfDocuments } = await import("../okf/generated.js");
+  const { GUIDE_SENTENCES_BN, GUIDE_TITLES_BN } = await import("../src/server/lib/guide-search-bn.js");
+  for (const c of okfDocuments.filter((d) => d.status !== "deprecated")) {
+    const n = (c.text.match(/[^.!?]+(?:[.!?]+|$)/g) || [c.text]).length;
+    assert.equal(GUIDE_SENTENCES_BN[c.module]?.length, n, `${c.module}: update guide-search-bn.js when the guide changes`);
+    assert.ok(GUIDE_TITLES_BN[c.module], c.module);
+  }
+});
+
+test("a Bangla question finds the English passage through its translation; the English text is returned", () => {
+  const [top] = retrieveKnowledge({ query: "ক্যামেরা কি জ্বর মাপতে পারে?", limit: 3 });
+  assert.match(top.id, /^guide:vitalsense:/);
+  assert.doesNotMatch(top.text, /[ঀ-৿]/u);
+});

@@ -70,6 +70,31 @@ To measure fairly, 20 new questions (`okf/eval/retrieval-cases-fresh.json`, 10 E
 
 What this says: on questions nobody tuned for, the gain from the BM25 change is small (0.60 to 0.65), and the served path answers 14 of 20. Semantic search alone answers every English question; adding full text and the graph neighbour pushes two English answers to fourth place. Bangla is the weak side for every method (6 or 7 of 10), because `gte-small` does not read Bangla and rewriting only helps when a word is in the lexicon. The next real gains need a multilingual embedding model and real, consented patient and caregiver questions, not more hand-written aliases.
 
+### Bangla translations of the guides (4 December 2026)
+
+The guides are in English, so a Bangla question could only reach them through the alias list.
+`src/server/lib/guide-search-bn.js` now holds a plain Bangla translation of every guide,
+sentence by sentence. It is search-only: a Bangla question also matches the translation of a
+passage, and the English passage is what is returned. English questions do not search it, so
+their results are unchanged. The translations were written by the team and still need a native
+speaker's review.
+
+26 new Bangla questions (`okf/eval/retrieval-cases-bn-unseen.json`) were written and committed
+before the change, then scored once before and once after with the in-app search
+(`node scripts/retrieval-bm25-eval.mjs`):
+
+| Set | Before | After |
+| --- | --- | --- |
+| New Bangla questions, Bangla script (22) | 0.64 (14/22) | **0.95 (21/22)** |
+| Bangla typed in Latin letters (4) | 0.50 | 0.50 (not handled) |
+| Older sets, Bangla (11 / 15 / 10) | 1.00 / 0.87 / 0.70 | 1.00 / 0.93 / 0.80 |
+| Older sets, English | unchanged | unchanged |
+
+The same person wrote the new questions and the translations, which favours a match; questions
+from patients and families would be a fairer test. This changes the in-app search, which answers
+the guide questions on the page and is the fallback when the online index is off. The online
+hybrid index was not re-scored: its eval call hit the edge function's compute limit (546).
+
 ## Reproducing
 
 ```bash
