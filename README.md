@@ -96,6 +96,22 @@ Choose **Explore live demo** on the first page or open a direct `?module=` link.
 - Patient-scoped caregiver requests, separate hashed role tokens, idempotent retries, received/acknowledged receipts, current status, multiple assigned patients, and optional web push. Notification bodies contain no patient details.
 - API keys are server environment variables only. Private storage namespace, rate limits, origin checks, consent, no-store responses, and daily expired-session cleanup.
 
+## License
+
+Asha's own source code is released under the [MIT License](LICENSE). Bundled third-party models and libraries keep their own licenses (for example, the optional YOLO26n-pose model is AGPL-3.0). See `public/models/README.md`.
+
+## AI tools and APIs used (disclosure)
+
+**AI inside the product**
+
+- **Language models, server-side only:** Asha's assistant calls the Maira text API, routing English conversation to a Gemini Flash profile, unclear speech to a GPT profile, and Bangla or mixed Bangla-English to a Claude Opus profile (see "Asha model routing and retrieval" below). Keys stay in server environment variables. Cloud chat asks for consent before sending words.
+- **On-device vision models in the browser:** Google MediaPipe face, hand and Pose Landmarker Lite models; Ultralytics YOLO26n-pose (ONNX, via ONNX Runtime Web) as an optional pose cross-check; MediaPipe EfficientNet-Lite0 image classifier for experimental fruit suggestions in Nutrition. No raw camera images are sent to the cloud.
+- **Browser speech APIs:** Web Speech recognition and speech synthesis for SenseAssist and spoken output.
+
+**AI used to build the project**
+
+- Anthropic's Claude (including Claude Code) helped write and review code, tests and documentation. Some pitch visuals were made with Canva's AI image generation. The team reviewed and tested every change.
+
 ## Asha model routing and retrieval
 
 The web app stays at `https://neurobridge-asha-live.vercel.app/`; `/app` remains a compatibility entry. Existing `/?module=…` and private `/?role=…` links and installed PWA startup continue to open the app. The separate public website is `https://asha-neurobridge-website.vercel.app/`, deployed from the self-contained `website/` folder to its own Vercel project with no API keys, patient sessions or sensing engines. It introduces the pitch-deck story, five capabilities, care-circle flow, team and pilot roadmap. Public Try Asha links explicitly open the original app domain; About Asha in the app opens the separate website. Team contacts use the supplied public GitHub profiles, with no fabricated testimonials or validation claims.
