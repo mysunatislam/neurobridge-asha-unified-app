@@ -116,6 +116,32 @@ Instead, Bangla questions now stay with the in-app search (`hybrid-retrieval.js`
 translations scores 1.00 / 0.93 / 0.80 / 0.95 on the four Bangla sets, against the online index's
 0.91 and 0.60 on the two it was scored on. English questions still use the online index.
 
+### Bangla typed in English letters (7 December 2026)
+
+Many phones have no Bangla keyboard, so people type Bangla in Latin letters ("pani chaite koibar
+polok dite hobe?"), with no fixed spelling. `src/server/lib/bangla-sound.js` reduces both scripts
+to a consonant sound skeleton (vowels and aspiration dropped, look-alike sounds merged), so
+"polok" and "পলক" both become "plk", and "kivabe", "kibhabe" and "কীভাবে" all become "kb". A
+Latin-letter question with a common Bangla question word (ki, keno, kivabe, kothay, hobe, jay
+and others) is treated as Bangla: its skeletons are matched against the skeletons of the guides'
+Bangla translation, and it is answered by the in-app search rather than the online index.
+English questions never take this path (an earlier version that did matched noise such as
+"Tell me a joke").
+
+24 questions (`okf/eval/retrieval-cases-bn-roman.json`, spellings varied on purpose) were
+written and committed before the change and scored once before and once after:
+
+| Set | Before | After |
+| --- | --- | --- |
+| Bangla in Latin letters (24) | 0.29 (7/24) | **0.88 (21/24)** |
+| Bangla in Latin letters, earlier set (4) | 0.50 | 1.00 |
+| All Bangla-script and English sets | unchanged | unchanged |
+
+22 of the 24 were recognised as Bangla by the question-word list; the two that were not ("nari r
+gati kototuku thik?") fall back to English search. The same person wrote the questions and the
+method, and knew the question words in the test set when choosing the list; real typed messages
+would be the fair test.
+
 ## Reproducing
 
 ```bash

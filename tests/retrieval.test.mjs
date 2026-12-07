@@ -149,3 +149,15 @@ test("a Bangla question finds the English passage through its translation; the E
   assert.match(top.id, /^guide:vitalsense:/);
   assert.doesNotMatch(top.text, /[ঀ-৿]/u);
 });
+
+test("Bangla typed in Latin letters meets the guides' Bangla translation by sound", async () => {
+  const { bnSkeleton, latinSkeleton, looksLikeRomanBangla } = await import("../src/server/lib/bangla-sound.js");
+  assert.equal(latinSkeleton("polok"), bnSkeleton("পলক"));
+  assert.equal(latinSkeleton("kibhabe"), bnSkeleton("কীভাবে"));
+  assert.equal(latinSkeleton("kivabe"), latinSkeleton("kibhabe"));
+  assert.equal(latinSkeleton("dwitiyo"), bnSkeleton("দ্বিতীয়"));
+  assert.ok(looksLikeRomanBangla("pani chaite koibar polok dite hobe?"));
+  assert.ok(!looksLikeRomanBangla("How do I teach Asha a thumbs up?"));
+  const [top] = retrieveKnowledge({ query: "camera diye ki oxygen mapa jay?", limit: 3 });
+  assert.match(top.id, /^guide:vitalsense:/);
+});

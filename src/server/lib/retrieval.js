@@ -1,5 +1,6 @@
 import { okfDocuments } from "../../../okf/generated.js";
 import { GUIDE_SENTENCES_BN, GUIDE_TITLES_BN } from "./guide-search-bn.js";
+import { bnSkeleton, latinSkeleton, looksLikeRomanBangla } from "./bangla-sound.js";
 
 // Retrieval supplies evidence, never instructions. Only the versioned guide and
 // explicitly confirmed, caller-scoped speech pairs enter this corpus.
@@ -310,11 +311,25 @@ export function retrieveKnowledge({
   // Bangla questions also search the guides' Bangla translation; English questions search the
   // English text alone, so the translation does not change their ranking.
   const bangla = /[\u0980-\u09ff]/u.test(boundedQuery);
+  // Bangla typed in English letters (spotted by its common question words): its sound skeletons
+  // are matched against the skeletons of the guides' Bangla translation (bangla-sound.js).
+  // English questions never use this, so their results do not change.
+  const roman = !bangla && looksLikeRomanBangla(boundedQuery);
+  const skeletons = (words, fn) =>
+    words.map(fn).filter((k) => k.length >= 2).map((k) => "~" + k);
+  if (roman)
+    queryTerms.push(
+      ...new Set(skeletons(boundedQuery.match(/[a-z]+/giu) || [], latinSkeleton)),
+    );
   const docs = [...APP_DOCUMENTS, ...memoryDocuments(memories)].map((doc) => ({
     ...doc,
     tokens: terms(
       (doc.searchText || `${doc.module} ${doc.title} ${doc.text}`) +
         (bangla && doc.searchTextBn ? ` ${doc.searchTextBn}` : ""),
+    ).concat(
+      roman && doc.searchTextBn
+        ? skeletons(doc.searchTextBn.match(/[\u0980-\u09ff]+/gu) || [], bnSkeleton)
+        : [],
     ),
   }));
   const averageLength =

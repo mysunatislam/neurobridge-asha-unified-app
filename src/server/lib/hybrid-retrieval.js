@@ -1,4 +1,5 @@
 import { retrieveKnowledge, rewriteQuery } from "./retrieval.js";
+import { looksLikeRomanBangla } from "./bangla-sound.js";
 
 // The edge function is pinned to the database's region (see below), so a cold
 // start (model load plus one query) fits; a warm search takes well under 1 s.
@@ -82,7 +83,8 @@ export function createHybridRetriever({
     // translation: on both Bangla sets the online index was scored on, it did as well or better
     // (1.00 vs 0.91, 0.80 vs 0.60), and the index's English embedding model (gte-small) alone
     // found the right guide for 19% of Bangla questions (docs/RETRIEVAL.md, 2026-12-04).
-    if (/[\u0980-\u09ff]/u.test(query) && local.some((s) => s.source === "app-guide")) return local;
+    // The same for Bangla typed in Latin letters (bangla-sound.js), which the index cannot read.
+    if ((/[\u0980-\u09ff]/u.test(query) || looksLikeRomanBangla(query)) && local.some((s) => s.source === "app-guide")) return local;
     let data;
     try {
       data = await remote(query.slice(0, 1200), limit);
