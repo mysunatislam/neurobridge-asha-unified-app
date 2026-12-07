@@ -7,7 +7,11 @@ const median = (values) => {
 };
 export const REOPEN_WITHIN = 0.35;
 export class BlinkCounter {
-  constructor() {
+  // maxGap: the longest pause between two camera frames (ms) that still counts as continuous
+  // tracking. 220 ms suits a steady 30 fps camera; guided calibration passes a longer one because
+  // browsers on slower computers often pause 150-300 ms between frames.
+  constructor({ maxGap = 220 } = {}) {
+    this.maxGap = maxGap;
     this.total = 0;
     this.times = [];
     this.last = null;
@@ -62,7 +66,7 @@ export class BlinkCounter {
       [f.earLeft, f.earRight].every(
         (n) => Number.isFinite(n) && n > 0.015 && n < 1.5,
       );
-    if (!valid || gap > 220 || Math.abs(f.poseSpeed || 0) > 100) {
+    if (!valid || gap > this.maxGap || Math.abs(f.poseSpeed || 0) > 100) {
       this.resetCycle();
       this.state = valid ? "LEARNING OPEN" : "UNAVAILABLE";
       return this.snapshot(t, "Waiting for continuous, steady eye tracking");

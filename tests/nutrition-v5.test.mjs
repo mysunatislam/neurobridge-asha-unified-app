@@ -382,3 +382,18 @@ test("mixed plates: one-tap chips for record foods among the top three, never au
   assert.deepEqual(alsoOnPlate([{ label: "pizza", score: 0.6 }, { label: "noodles", score: 0.2 }]), []);
   assert.deepEqual(suggestionsFrom(cats), []);
 });
+
+test("on a slow device two matching answers in a row freeze the scan", async () => {
+  const { SLOW_SCAN_RULE } = await import("../src/features/nutrition/scan.js");
+  const t = new StabilityTracker();
+  const pizza = { categories: [{ label: "pizza", score: 0.97 }], quality: { warnings: [] }, faceInView: false };
+  assert.equal(t.push(pizza).state, "SCANNING");
+  assert.equal(t.push(pizza).state, "SCANNING", "the normal rule needs 4 of 6");
+  t.reset();
+  t.rule = SLOW_SCAN_RULE;
+  assert.equal(t.push(pizza).state, "SCANNING");
+  assert.equal(t.push(pizza).state, "CANDIDATE_STABLE");
+  t.reset();
+  assert.equal(t.push({ ...pizza, categories: [{ label: "pizza", score: 0.4 }] }).state, "SCANNING", "a weak guess never counts");
+  assert.equal(t.push(pizza).state, "SCANNING");
+});

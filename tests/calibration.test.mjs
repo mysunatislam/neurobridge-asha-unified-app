@@ -102,3 +102,30 @@ test("eye-only patient enrolls a real rapid triple and separate longer confirmat
   assert.equal(c.baseline.blinkIntent.version, 1);
   assert.ok(c.baseline.blinkIntent.confirmMin > c.baseline.blinkIntent.rapidMin);
 });
+
+test("blink steps survive the short pauses between camera frames that browsers often have", () => {
+  // 15 fps with a 280 ms pause in every open stretch: the one-frame rate then drops under 8 fps.
+  // Before 2026-12-07 each pause failed the quality check and wiped the counted blinks.
+  const c = new GuidedCalibration({ eyes: "reliable", lips: "none", head: "none" });
+  let t = 0;
+  const step = (closed) => c.update({ ...frame(t), fps: 15, ...(closed ? { earLeft: 0.18, earRight: 0.18, earMean: 0.18, eyeBlinkLeft: 0.6, eyeBlinkRight: 0.6 } : {}) });
+  const hold = (ms, closed = false, pause = false) => {
+    const end = t + ms;
+    if (pause) { t += 280; step(closed); t += 66; }
+    for (; t < end; t += 66) step(closed);
+  };
+  hold(4500);
+  assert.equal(c.step.id, "rapidBlink");
+  hold(1500, false, true);
+  for (let i = 0; i < 3; i++) { hold(200, true); if (i === 1) { hold(140); hold(420, false, true); } else hold(330); }
+  assert.equal(c.step.id, "confirmBlink");
+});
+
+test("after 20 s with nothing counted the step says so and points to Skip", () => {
+  const c = new GuidedCalibration({ eyes: "reliable", lips: "none", head: "none" });
+  let r;
+  for (let t = 0; t < 4000 + 21000; t += 40) r = c.update(frame(t));
+  assert.equal(c.step.id, "rapidBlink");
+  assert.ok(r.stuck);
+  assert.match(r.message, /skip/i);
+});

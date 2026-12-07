@@ -28,8 +28,18 @@ async function init(base) {
   // A classic worker (the MediaPipe bundle needs one), so onnxruntime-web comes in by dynamic import.
   ort = await import(new URL("./ort.wasm.min.mjs", self.location.href).href);
   ort.env.wasm.numThreads = 1;
-  ort.env.wasm.wasmPaths = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/";
-  classifier = await ort.InferenceSession.create(new URL("../models/asha-food-dinov2s-66-int8.onnx", base || self.location.href).href, { executionProviders: ["wasm"], graphOptimizationLevel: "all" });
+  // The WASM runtime is served from this site (public/engine/ort/, same files as
+  // onnxruntime-web 1.22.0 on jsDelivr), so the food model works where that CDN is slow or blocked
+  // and the 11 MB runtime is cached for offline use with the model. jsDelivr stays as a fallback.
+  const model = new URL("../models/asha-food-dinov2s-66-int8.onnx", base || self.location.href).href;
+  const create = () => ort.InferenceSession.create(model, { executionProviders: ["wasm"], graphOptimizationLevel: "all" });
+  ort.env.wasm.wasmPaths = new URL("./ort/", self.location.href).href;
+  try {
+    classifier = await create();
+  } catch {
+    ort.env.wasm.wasmPaths = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/";
+    classifier = await create();
+  }
   try {
     faces = await V.FaceLandmarker.createFromOptions(files, opts("../neuroface/models/face_landmarker.task", { numFaces: 3, minFaceDetectionConfidence: 0.5 }));
   } catch {
