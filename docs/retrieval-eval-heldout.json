@@ -1,0 +1,279 @@
+{
+  "ranAt": "2026-12-02T16:43:13.255Z",
+  "cases": 30,
+  "languages": {
+    "en": 15,
+    "bn": 15
+  },
+  "metric": "recall@3 and MRR@5 at passage level: a passage counts when its guide is one the question expects",
+  "methods": {
+    "bm25.local": "in-app BM25 over the same guides, with the bilingual lexicon (the offline fallback)",
+    "semantic": "pgvector cosine on gte-small embeddings only",
+    "fullText": "Postgres full text (english config) only",
+    "hybrid": "semantic and full text fused with reciprocal rank fusion (k=50)",
+    "hybridGraph": "what the app serves: top two hybrid passages, then the best knowledge-graph neighbour",
+    ".raw / .rewritten": "without / with bilingual query rewriting"
+  },
+  "summary": {
+    "all": {
+      "bm25.local": {
+        "recallAt3": 0.667,
+        "mrr": 0.612
+      }
+    },
+    "en": {
+      "bm25.local": {
+        "recallAt3": 0.667,
+        "mrr": 0.622
+      }
+    },
+    "bn": {
+      "bm25.local": {
+        "recallAt3": 0.667,
+        "mrr": 0.602
+      }
+    }
+  },
+  "rows": [
+    {
+      "id": "ho-en-01",
+      "language": "en",
+      "bm25.local": {
+        "hit": true,
+        "reciprocalRank": 1
+      }
+    },
+    {
+      "id": "ho-en-02",
+      "language": "en",
+      "bm25.local": {
+        "hit": false,
+        "reciprocalRank": 0
+      }
+    },
+    {
+      "id": "ho-en-03",
+      "language": "en",
+      "bm25.local": {
+        "hit": true,
+        "reciprocalRank": 1
+      }
+    },
+    {
+      "id": "ho-en-04",
+      "language": "en",
+      "bm25.local": {
+        "hit": true,
+        "reciprocalRank": 1
+      }
+    },
+    {
+      "id": "ho-en-05",
+      "language": "en",
+      "bm25.local": {
+        "hit": true,
+        "reciprocalRank": 0.3333333333333333
+      }
+    },
+    {
+      "id": "ho-en-06",
+      "language": "en",
+      "bm25.local": {
+        "hit": false,
+        "reciprocalRank": 0
+      }
+    },
+    {
+      "id": "ho-en-07",
+      "language": "en",
+      "bm25.local": {
+        "hit": true,
+        "reciprocalRank": 1
+      }
+    },
+    {
+      "id": "ho-en-08",
+      "language": "en",
+      "bm25.local": {
+        "hit": true,
+        "reciprocalRank": 1
+      }
+    },
+    {
+      "id": "ho-en-09",
+      "language": "en",
+      "bm25.local": {
+        "hit": true,
+        "reciprocalRank": 1
+      }
+    },
+    {
+      "id": "ho-en-10",
+      "language": "en",
+      "bm25.local": {
+        "hit": false,
+        "reciprocalRank": 0.25
+      }
+    },
+    {
+      "id": "ho-en-11",
+      "language": "en",
+      "bm25.local": {
+        "hit": true,
+        "reciprocalRank": 0.5
+      }
+    },
+    {
+      "id": "ho-en-12",
+      "language": "en",
+      "bm25.local": {
+        "hit": true,
+        "reciprocalRank": 1
+      }
+    },
+    {
+      "id": "ho-en-13",
+      "language": "en",
+      "bm25.local": {
+        "hit": false,
+        "reciprocalRank": 0
+      }
+    },
+    {
+      "id": "ho-en-14",
+      "language": "en",
+      "bm25.local": {
+        "hit": true,
+        "reciprocalRank": 1
+      }
+    },
+    {
+      "id": "ho-en-15",
+      "language": "en",
+      "bm25.local": {
+        "hit": false,
+        "reciprocalRank": 0.25
+      }
+    },
+    {
+      "id": "ho-bn-01",
+      "language": "bn",
+      "bm25.local": {
+        "hit": true,
+        "reciprocalRank": 0.5
+      }
+    },
+    {
+      "id": "ho-bn-02",
+      "language": "bn",
+      "bm25.local": {
+        "hit": true,
+        "reciprocalRank": 1
+      }
+    },
+    {
+      "id": "ho-bn-03",
+      "language": "bn",
+      "bm25.local": {
+        "hit": false,
+        "reciprocalRank": 0.2
+      }
+    },
+    {
+      "id": "ho-bn-04",
+      "language": "bn",
+      "bm25.local": {
+        "hit": true,
+        "reciprocalRank": 1
+      }
+    },
+    {
+      "id": "ho-bn-05",
+      "language": "bn",
+      "bm25.local": {
+        "hit": false,
+        "reciprocalRank": 0
+      }
+    },
+    {
+      "id": "ho-bn-06",
+      "language": "bn",
+      "bm25.local": {
+        "hit": true,
+        "reciprocalRank": 1
+      }
+    },
+    {
+      "id": "ho-bn-07",
+      "language": "bn",
+      "bm25.local": {
+        "hit": false,
+        "reciprocalRank": 0
+      }
+    },
+    {
+      "id": "ho-bn-08",
+      "language": "bn",
+      "bm25.local": {
+        "hit": false,
+        "reciprocalRank": 0
+      }
+    },
+    {
+      "id": "ho-bn-09",
+      "language": "bn",
+      "bm25.local": {
+        "hit": false,
+        "reciprocalRank": 0
+      }
+    },
+    {
+      "id": "ho-bn-10",
+      "language": "bn",
+      "bm25.local": {
+        "hit": true,
+        "reciprocalRank": 1
+      }
+    },
+    {
+      "id": "ho-bn-11",
+      "language": "bn",
+      "bm25.local": {
+        "hit": true,
+        "reciprocalRank": 1
+      }
+    },
+    {
+      "id": "ho-bn-12",
+      "language": "bn",
+      "bm25.local": {
+        "hit": true,
+        "reciprocalRank": 1
+      }
+    },
+    {
+      "id": "ho-bn-13",
+      "language": "bn",
+      "bm25.local": {
+        "hit": true,
+        "reciprocalRank": 1
+      }
+    },
+    {
+      "id": "ho-bn-14",
+      "language": "bn",
+      "bm25.local": {
+        "hit": true,
+        "reciprocalRank": 1
+      }
+    },
+    {
+      "id": "ho-bn-15",
+      "language": "bn",
+      "bm25.local": {
+        "hit": true,
+        "reciprocalRank": 0.3333333333333333
+      }
+    }
+  ]
+}

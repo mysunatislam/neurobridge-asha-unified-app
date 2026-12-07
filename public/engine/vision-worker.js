@@ -67,7 +67,11 @@ self.onmessage = async ({ data: d }) => {
           "../neuroface/models/hand_landmarker.task",
           {
             numHands: 2,
-            minHandDetectionConfidence: 0.55,
+            // 0.3 rather than 0.55: on held-out public hand photos the hand was found in
+            // 96.0% / 98.1% of them instead of 94.3% / 95.7%, with wrong poses still under 1%
+            // (docs/validation/PUBLIC_DATA_VALIDATION.md, 2026-12-07).
+            minHandDetectionConfidence: 0.3,
+            minHandPresenceConfidence: 0.3,
             minTrackingConfidence: 0.55,
           },
         );

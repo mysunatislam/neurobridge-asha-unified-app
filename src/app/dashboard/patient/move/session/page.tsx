@@ -21,6 +21,7 @@ import { assessFrame, faceInput, handInput, inputTimestamp, LANDMARK_MAX, poseIn
 import { BASE, Choice, tx, UrgentCard } from "@/features/move/ui";
 import { CameraView } from "@/features/perception/CameraView";
 import { useActiveModule, usePerception, usePerceptionEvent } from "@/features/perception/PerceptionProvider";
+import { pilotLog } from "@/features/pilot/log";
 import { speak } from "@/features/speech/speak";
 import type { FrameLandmarks } from "@/lib/engine/types";
 import { cn } from "@/lib/cn";
@@ -309,7 +310,7 @@ export default function LiveSession() {
   function begin() {
     if (!plan) return;
     const screening = screen({ ...conditions, ...precheck }, { painAreas: pain, clearance, lockout });
-    const cur = new WorkoutSession({ program: plan, mode, screening, language: lang, wallClock: Date.now, tracked: isTracked, practiceTarget: (id: string) => lessonOf(id).practice, autoNext });
+    const cur = new WorkoutSession({ program: plan, mode, screening, language: lang, wallClock: Date.now, tracked: isTracked, practiceTarget: (id: string) => lessonOf(id).practice, autoNext, onSet: (r: Record<string, unknown>) => pilotLog("move_set", r) });
     session.current = cur;
     cur.begin(performance.now());
     if (cur.lockout) moveStore.set({ lockout: cur.lockout });

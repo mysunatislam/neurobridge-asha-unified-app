@@ -261,6 +261,25 @@ const jpeg = (page, w, h) =>
   await context.close();
 }
 
+// ---------- 1d. Mixed plate: "Also on the plate?" chips are offered, never added until tapped ----------
+{
+  const { context, page } = await setup();
+  await page.goto(URL_);
+  await page.evaluate(() => window.__script({ categories: [{ label: "curry", score: 0.55 }, { label: "rice", score: 0.3 }, { label: "dal", score: 0.08 }, { label: "tomato", score: 0.03 }] }));
+  await page.getByTestId("nutrition-upload").click();
+  await page.getByTestId("nutrition-file").setInputFiles({ name: "plate.jpg", mimeType: "image/jpeg", buffer: Buffer.from(await jpeg(page, 800, 600), "base64") });
+  await screenIs(page, "IMAGE_VALIDATED");
+  await page.getByTestId("nutrition-use-photo").click();
+  await screenIs(page, "FOOD_REVIEW");
+  await page.getByTestId("nutrition-also").waitFor();
+  assert.deepEqual(await page.locator("[data-testid=nutrition-also] button").evaluateAll((b) => b.map((x) => x.dataset.dish)), ["rice", "dal"]);
+  assert.equal(await page.locator("[data-testid=nutrition-chips] li[data-dish]").count(), 0, "nothing added before a tap");
+  await page.locator("[data-testid=nutrition-also] button[data-dish=rice]").click();
+  await page.locator("[data-testid=nutrition-chips] li[data-dish=rice][data-origin=person]").waitFor();
+  assert.deepEqual(await page.locator("[data-testid=nutrition-also] button").evaluateAll((b) => b.map((x) => x.dataset.dish)), ["dal"]);
+  await context.close();
+}
+
 // ---------- 2. Upload: rotate, no suggestion, rice + dal + fish curry kept separate, oil changes, unknown sodium ----------
 {
   const { context, page } = await setup();
@@ -424,4 +443,4 @@ const jpeg = (page, w, h) =>
 await browser.close();
 const relevant = errors.filter((e) => !/ResizeObserver/.test(e));
 assert.deepEqual(relevant, [], `page errors: ${relevant.join(" | ")}`);
-console.log("nutrition browser: 4 runs passed");
+console.log("nutrition browser: all runs passed");

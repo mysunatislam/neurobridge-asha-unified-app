@@ -17,7 +17,7 @@ const row = (id, concept, body, via = "hybrid") => ({
   provenance: "okf",
 });
 
-test("Bangla questions are rewritten to the lexicon's English terms before hybrid search", async () => {
+test("Bangla questions are rewritten to English terms; they are answered in-app, English ones by the hybrid index", async () => {
   const { terms, rewrites } = rewriteQuery("সাধারণ পলকে কি অনুরোধ চলে যায়?");
   assert.ok(terms.includes("blink") && terms.includes("request"));
   assert.deepEqual(
@@ -41,8 +41,14 @@ test("Bangla questions are rewritten to the lexicon's English terms before hybri
       });
     },
   });
-  const out = await retriever.retrieve({
+  // Bangla questions are answered by the in-app search (docs/RETRIEVAL.md, 2026-12-04).
+  const bn = await retriever.retrieve({
     query: "সাধারণ পলকে কি অনুরোধ চলে যায়?",
+  });
+  assert.equal(sent, undefined);
+  assert.ok(bn.length && bn.every((s) => s.source === "app-guide" && !s.retrieval));
+  const out = await retriever.retrieve({
+    query: "Do ordinary blinks send a request?",
   });
   assert.equal(
     sent.url,

@@ -2,6 +2,22 @@
 
 This is a "virtual" validation on openly licensed public photos, done before real volunteers. It is **not clinical validation** and it says nothing yet about Bangladeshi home meals, real phone cameras or real lighting. All numbers below come from `docs/validation/nutrition-public-photo-results.json` and can be re-run with `scripts/public-data-validation/nutrition/`.
 
+## Update 2026-12-02: mixed plates and rice
+
+The model names one food per photo, but a Bangladeshi plate is usually several (bhat, dal, a curry). To see how much of a mixed plate the shipped model (`asha-food-dinov2s-66-int8.onnx`, unchanged) already sees, it was run on every Open Images V7 validation and test photo with **two or more human-verified foods** from its classes: 785 photos (none used in training), downloaded and scored in the cloud. Orange and grapefruit, and bread, sandwich and burger, count as one food each, because Open Images often gives both labels to the same thing. Open Images labels are incomplete, so a "wrong" name is only counted when the photo is verified **not** to show that food.
+
+| How foods are offered | Record foods on the plate that are offered | Offered chips that name a labelled food | Rice plates where rice is offered |
+| --- | --- | --- | --- |
+| Before: "Looks like" best guess at 0.5 or more | 20% (101 of 501) | – | 16 of 29 |
+| **Now: "Also on the plate?" chips** (top three guesses, score 0.05 or more, record foods only) | **52%** (263 of 501) | **81%** (9% verified absent, the rest unlabelled) | **27 of 29** |
+| Same, no score floor | 69% | 66% | – |
+
+Cropping did not help: scoring the viewfinder square plus five overlapping crops and keeping each food's best score found 73–75% of all foods in the top three, the same as the whole square (73%), at six times the work. So the app keeps one pass and shows more of what that pass already sees.
+
+What changed in the app: after a photo, the review screen shows up to three **"Also on the plate?"** chips for foods ASHA has numbers for. They are **never added by themselves**; the person taps the ones they see, and those are logged as "Added by you". The 0.05 floor keeps about four in five chips right on these photos while still offering rice on almost every rice plate. Rice is still not filled in by itself (its fill-in rule is unchanged).
+
+Limits: only 29 of the 785 photos have rice, and Open Images has almost no Bangladeshi plates, so this does not measure bhat + dal + bhorta. The chips' wrong-name rate on single-food photos was not measured here. The team PC's Bangladeshi photos, and pilot logs of which chips people keep, are the next check. Scripts: `scripts/public-data-validation/nutrition/mixed_plates_run.py` and `mixed_plates_score.py`; numbers in [`validation/nutrition-mixed-plates-results.json`](validation/nutrition-mixed-plates-results.json).
+
 ## Update 2026-11-26: a stronger image model fixes most curry mix-ups
 
 **Shipped model now:** `public/models/asha-food-dinov2s-66-int8.onnx` (24,577,140 bytes, sha256 `f9c0d2c6…69a7bb8`, checked by a unit test). The 65 foods + "not food" and the photo split are unchanged from 2026-11-20; only the image model under the head changed, from EfficientNetV2-B0 to **DINOv2-small** (Meta, Apache-2.0, the int8 ONNX published as `Xenova/dinov2-small`). The head was trained exactly as before (same grouped split, same weights, C and Bangladeshi weight picked again on the training-side holdout: C 32, weight 3). ASHA's input scaling, pooling ([CLS, mean of patch tokens], L2-normalised) and the head are built into the ONNX graph, so the app sends the same 224 × 224 RGB crop as before. Results: `docs/validation/nutrition-dinov2-results.json`; scripts `dino_feats.py`, `bd_train.py` (with `EMB_OI`/`EMB_BD`), `bd_fill_thresholds.py` and `bd_final_eval.py` (with `BACKBONE=dino`), `dino_export.py`.

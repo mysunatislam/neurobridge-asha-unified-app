@@ -13,16 +13,17 @@ import {
   rewriteQuery,
 } from "../src/server/lib/retrieval.js";
 
-const { cases } = JSON.parse(
-  await readFile(
-    new URL("../okf/eval/retrieval-cases.json", import.meta.url),
-    "utf8",
-  ),
-);
 const arg = (name) => {
   const i = process.argv.indexOf(name);
   return i > 0 ? process.argv[i + 1] : undefined;
 };
+// --cases okf/eval/retrieval-cases-heldout.json scores the held-out set instead.
+const { cases } = JSON.parse(
+  await readFile(
+    arg("--cases") ?? new URL("../okf/eval/retrieval-cases.json", import.meta.url),
+    "utf8",
+  ),
+);
 const BATCH = 6;
 
 export function payloads() {

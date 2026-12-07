@@ -7,6 +7,7 @@ import { Panel } from "@/components/dashboard/Panel";
 import { StatusPill } from "@/components/dashboard/StatusPill";
 import { Switch } from "@/components/dashboard/Switch";
 import { Button } from "@/components/ui/Button";
+import { PilotPanel } from "@/features/pilot/PilotPanel";
 import { sessionStore, useSession } from "@/features/session/store";
 import type { Settings } from "@/features/session/types";
 import { usePatientProfile } from "@/features/session/usePatientProfile";
@@ -110,6 +111,8 @@ export default function PatientSettings() {
             </div>
           )}
         </Panel>
+
+        <PilotPanel />
       </div>
     </>
   );

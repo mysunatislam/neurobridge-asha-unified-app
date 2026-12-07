@@ -1,0 +1,29 @@
+{
+  "note": "Bangla typed in Latin letters (as on phones without a Bangla keyboard), written on 2026-12-07 BEFORE any change that day to retrieval, scored once before and once after. Spellings vary on purpose (e.g. kivabe/kibhabe, pani/paani). Not used for tuning. Written by the team, not patients.",
+  "cases": [
+    { "id": "br-01", "language": "bn-rom", "query": "rogir phone e prothom ke chalu korbe?", "expect": ["guide:companion"] },
+    { "id": "br-02", "language": "bn-rom", "query": "asha koto minute por por khoj ney?", "expect": ["guide:companion"] },
+    { "id": "br-03", "language": "bn-rom", "query": "asha ki amar chele ke call dite pare?", "expect": ["guide:companion"] },
+    { "id": "br-04", "language": "bn-rom", "query": "shadharon polok e ki onurodh chole jay?", "expect": ["guide:companion", "guide:facespeak"] },
+    { "id": "br-05", "language": "bn-rom", "query": "rogi shudhu chokh narate pare, konta bhalo?", "expect": ["guide:assessment", "guide:facespeak"] },
+    { "id": "br-06", "language": "bn-rom", "query": "je kane shone na tar jonno ki ache?", "expect": ["guide:assessment"] },
+    { "id": "br-07", "language": "bn-rom", "query": "chokhe dekhen na emon manush ki use korte parbe?", "expect": ["guide:assessment"] },
+    { "id": "br-08", "language": "bn-rom", "query": "paani chaite tinbar polok dite hoy?", "expect": ["guide:facespeak"] },
+    { "id": "br-09", "language": "bn-rom", "query": "haan bolte dhire chokh bondho korbo?", "expect": ["guide:facespeak"] },
+    { "id": "br-10", "language": "bn-rom", "query": "matha nere ki khabar chawa jay?", "expect": ["guide:facespeak"] },
+    { "id": "br-11", "language": "bn-rom", "query": "calibration kibhabe korbo?", "expect": ["guide:facespeak"] },
+    { "id": "br-12", "language": "bn-rom", "query": "dui hat diye ki ishara kora jabe?", "expect": ["guide:fingerspeak"] },
+    { "id": "br-13", "language": "bn-rom", "query": "angul er bhongi kotobar shekhate hoy?", "expect": ["guide:fingerspeak"] },
+    { "id": "br-14", "language": "bn-rom", "query": "kotha osposto hole app ki bujhte sahajjo kore?", "expect": ["guide:senseassist"] },
+    { "id": "br-15", "language": "bn-rom", "query": "bhul shona kotha ki thik kora jay?", "expect": ["guide:senseassist"] },
+    { "id": "br-16", "language": "bn-rom", "query": "camera diye hridspondon mapa jay?", "expect": ["guide:vitalsense"] },
+    { "id": "br-17", "language": "bn-rom", "query": "oxygen ba tapmatra mape ki?", "expect": ["guide:vitalsense"] },
+    { "id": "br-18", "language": "bn-rom", "query": "nari r gati kototuku thik?", "expect": ["guide:vitalsense"] },
+    { "id": "br-19", "language": "bn-rom", "query": "chair e hele porle asha ki kore?", "expect": ["guide:posture", "guide:companion"] },
+    { "id": "br-20", "language": "bn-rom", "query": "ghum theke jaagle ki bujhte pare?", "expect": ["guide:posture"] },
+    { "id": "br-21", "language": "bn-rom", "query": "kandh na dekha gele ki hobe?", "expect": ["guide:posture"] },
+    { "id": "br-22", "language": "bn-rom", "query": "dwitiyo phone e request kothay dekhbo?", "expect": ["guide:caregiver"] },
+    { "id": "br-23", "language": "bn-rom", "query": "iphone e notification ase na keno?", "expect": ["guide:caregiver"] },
+    { "id": "br-24", "language": "bn-rom", "query": "onurodh pouchheche kina kivabe bujhbo?", "expect": ["guide:caregiver"] }
+  ]
+}
