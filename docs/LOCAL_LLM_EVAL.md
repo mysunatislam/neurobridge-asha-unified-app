@@ -57,8 +57,15 @@ The `/ai` page draws the median and 95th-percentile reply times as a chart ([`pu
 | Change nothing (baseline) | 0.088 | 0.00 | 0.231 | – | – | – | – |
 | qwen2.5:1.5b | 0.147 | 0.15 | 0.154 | 0.176 | 83% | 100% | 2.5 s |
 | gemma2:2b | 0.265 | 0.35 | 0.154 | 0.294 | 50% | 100% | 10.6 s |
+| **Live cloud assistant** (gemini-flash-lite-latest, 7 Dec) | **0.824** | 0.75 | **0.923** | 0.912 | 67% | 92.5% | 6.0 s |
 
-What this shows: small local models are not good enough to clarify unclear speech. The better one gets about one English case in three, is slow, and "corrects" half of the phrases that were already clear. In Bangla both do worse than leaving the words alone. This supports how the app works today: a clarification is only ever a suggestion the person confirms, and confirmed phrases are kept so the next guess uses that person's own speech. The cloud speech model has not yet been scored on this set; it is the next run, along with real, consented recordings.
+What this shows: small local models are not good enough to clarify unclear speech. The better one gets about one English case in three, is slow, and "corrects" half of the phrases that were already clear. In Bangla both do worse than leaving the words alone. This supports how the app works today: a clarification is only ever a suggestion the person confirms, and confirmed phrases are kept so the next guess uses that person's own speech.
+
+### Live cloud assistant (2026-12-07)
+
+`scripts/speech-cloud-eval.mjs` sends the same 40 phrases to the live site's guest assistant (`/api/asha`, `mode: "interpret"`), 21 s apart to stay under the guest limit, and scores them the same way. Run once from the project laptop against neurobridge-asha-live.vercel.app; every answer came from gemini-flash-lite-latest. Only the test phrases were sent.
+
+The cloud model is the one worth using: top-1 0.824 against 0.265 for the best local model and 0.088 for changing nothing. Bangla is its strongest language (top-1 0.923, top-3 1.0), the opposite of the local models. Three English rows (one request, two already-clear phrases) failed with a network error on the laptop's side, not an error from the site, and are counted as wrong in the table. Without them, English top-1 is 16/19 (0.842), clear phrases left alone 4/4, and overall top-1 28/33 (0.848). Of the rest, 2 were missed and 3 had the right phrase in the top 3 but not first, so showing the alternatives as taps matters. This is still a team-written set, not real patient speech; consented recordings are the next step.
 
 ## Limits
 
