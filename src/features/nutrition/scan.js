@@ -6,6 +6,8 @@
 import { FOOD_VISION, autoFillFor, suggestionFor } from "./catalog.js";
 
 export const SCAN_RULE = Object.freeze({ window: 6, need: 4, minScore: FOOD_VISION.minScore, tentativeNeed: 2 });
+// For devices where one answer takes seconds: the same best guess in the last 2 answers.
+export const SLOW_SCAN_RULE = Object.freeze({ window: 2, need: 2, minScore: FOOD_VISION.minScore, tentativeNeed: 1 });
 
 /** The model's best guess, if it is a food and confident enough. Lower guesses are never promoted. */
 function topFood(categories, rule) {
@@ -25,8 +27,11 @@ export function readSample(sample, rule = SCAN_RULE) {
   return { usable, best: topFood(sample?.categories, rule), warnings, faceInView: !!sample?.faceInView };
 }
 
+/** @typedef {{ window: number, need: number, minScore: number, tentativeNeed: number }} ScanRule */
 export class StabilityTracker {
+  /** @param {ScanRule} [rule] */
   constructor(rule = SCAN_RULE) {
+    /** @type {ScanRule} */
     this.rule = rule;
     this.reset();
   }
@@ -49,7 +54,7 @@ export class StabilityTracker {
     this.samples += 1;
     const read = readSample(sample, this.rule);
     this.recent.push(read.usable ? read.best?.label ?? null : null);
-    if (this.recent.length > this.rule.window) this.recent.shift();
+    while (this.recent.length > this.rule.window) this.recent.shift();
     const counts = {};
     for (const id of this.recent) if (id) counts[id] = (counts[id] ?? 0) + 1;
     const [top, n] = Object.entries(counts).sort((a, b) => b[1] - a[1])[0] ?? [null, 0];
