@@ -15,7 +15,7 @@ async function open() {
   if (b) await Promise.race([b.close().catch(() => {}), new Promise((r) => setTimeout(r, 15000))]);
   b = await chromium.launch({ args: ["--no-sandbox", "--js-flags=--max-old-space-size=4096"] }); p = await b.newPage();
   p.on("console", (m) => { try { if (m.type() === "error") console.error("page:", m.text()); } catch {} }); p.on("crash", () => console.error("page crashed"));
-  await p.goto("http://127.0.0.1:8765/h/index.html"); await p.waitForFunction(() => window.ready, null, { timeout: 120000 });
+  await p.goto("http://127.0.0.1:8765/h/index.html" + (process.env.HAND_DET ? "?hdc=" + process.env.HAND_DET : "")); await p.waitForFunction(() => window.ready, null, { timeout: 120000 });
 }
 const withTimeout = (pr, ms) => Promise.race([pr, new Promise((_, no) => setTimeout(() => no(new Error("timeout")), ms))]);
 await open();

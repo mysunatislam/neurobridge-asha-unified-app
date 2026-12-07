@@ -77,6 +77,19 @@ because MediaPipe's hand detector finds only 94–96% of the labelled hands in t
 photos, and a hand it misses cannot be read. Live video should find hands more often than
 photos (the detector tracks across frames), but that was not measured here.
 
+**Finding more hands (2026-12-07).** The hand detector's confidence limits were lowered from
+0.55 to 0.3 (`public/engine/vision-worker.js`, FingerSpeak page). Same held-out photos, same reader:
+
+| Held-out set | Hand found, 0.55 | 0.4 | **0.3** | Right pose overall, 0.55 | **0.3** | Wrong pose, 0.55 | 0.3 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| HandsDataset test, 349 | 94.3% | 95.7% | **96.0%** | 93.7% | **95.1% (92.3–96.9)** | 0.6% | 0.9% |
+| RPS sample, 375 | 95.7% | 97.6% | **98.1%** | 94.4% | **96.8% (94.5–98.2)** | 0.5% | 0.5% |
+
+The new limit was chosen from these two sets (only two values tried), so treat the gain as
+indicative. Not measured on photos: whether a lower limit makes the detector see a hand in
+clutter more often in live video; such a hand would also have to match a practised pose, and a
+request still asks before sending.
+
 The 90% confidence was chosen over 50%, which the training folds allowed: 50% was 0.3 points
 better on the five trained poses, but named one of them on 94% of RPS "none" photos against 81%
 at 90% (58% for the rule alone). Hand shapes the model never saw, such as thumbs up or an OK
