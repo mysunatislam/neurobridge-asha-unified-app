@@ -6,12 +6,45 @@ import {
 import { HandTracks } from "./hand-tracks.js";
 import { FaceAnalysis } from "./face-analysis.js";
 import { VitalSense, vitalROIs } from "./vitalsense.js";
+import { MODEL_THRESHOLDS } from "./model-thresholds.js";
+import { MotionMeter } from "./motion-meter.js";
+import {
+  cameraCode,
+  cameraFailure,
+  cameraSupport,
+} from "./camera-support.js";
+
+/** A worker frame that takes longer than this is a stall, not a slow device. */
+const WORKER_STALL_MS = 2000;
+
+/**
+ * The head's vertical position, taken as the median of the face landmarks.
+ *
+ * The breathing estimate reads this as a displacement over time. The mean of
+ * the landmarks moves when a single landmark is tracked badly - one stray
+ * point is enough to shift the whole head trace - while the median does not
+ * move until more than half of the landmarks agree on it.
+ */
+export function medianHeadY(landmarks) {
+  const ys = [];
+  for (const point of landmarks) if (Number.isFinite(point.y)) ys.push(point.y);
+  if (!ys.length) return 0;
+  ys.sort((a, b) => a - b);
+  const mid = ys.length >> 1;
+  return ys.length % 2 ? ys[mid] : (ys[mid - 1] + ys[mid]) / 2;
+}
+
 export class Perception extends EventTarget {
   constructor(video, canvas) {
     super();
     this.video = video;
     this.canvas = canvas;
     this.running = false;
+    // A start in flight, so two taps on "Start camera" open one camera.
+    this.starting = null;
+    // Bumped by stop(), so a start that is still waiting for permission cannot
+    // bring the camera back after the user asked for it to stop.
+    this.generation = 0;
     this.extractor = new NF_vision.Extractor();
     this.engine = new NF_engine.Engine();
     this.handTracker = new NF_fingerspeakSignal.PoseTracker(800);
@@ -20,15 +53,23 @@ export class Perception extends EventTarget {
     this.analysis = new FaceAnalysis();
     this.vitals = new VitalSense();
     this.pulse = this.vitals.value;
+    this.motionMeter = new MotionMeter();
+    // The pose motion sample waiting to be consumed by the rest tracker. It
+    // is consumed once, when it arrives.
+    this.pendingMotion = null;
+    // Observed interval between face results, used to bound how old a face
+    // landmark ROI may be before its colour sample is rejected.
+    this.faceResultIntervalMs = 0;
     this.snapshot = {};
     this.enabled = [];
     this.handStates = {};
     this.yoloEnabled = false;
-    document.addEventListener("visibilitychange", () => {
+    this.onVisibilityChange = () => {
       if (document.hidden) {
         this.invalidateVitals("Monitoring paused while this page is hidden");
       }
-    });
+    };
+    document.addEventListener("visibilitychange", this.onVisibilityChange);
   }
   emit(type, detail) {
     this.dispatchEvent(new CustomEvent(type, { detail }));
@@ -87,25 +128,83 @@ export class Perception extends EventTarget {
   }
   /** Front ("user") or back ("environment") camera. Swaps the stream; the models keep running. */
   async setFacingMode(facing) {
-    this.facingMode = facing === "environment" ? "environment" : "user";
-    if (!this.running) return this.facingMode;
-    const next = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: { ideal: this.facingMode }, width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30, max: 30 } },
+    const wanted = facing === "environment" ? "environment" : "user";
+    if (!this.running) {
+      this.facingMode = wanted;
+      return this.facingMode;
+    }
+    const generation = this.generation;
+    const next = await this.openStream({
+      video: { facingMode: { ideal: wanted }, width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30, max: 30 } },
       audio: false,
     });
+    // A camera that stopped while the prompt was open must not be left running.
+    if (generation !== this.generation) {
+      next.getTracks().forEach((t) => t.stop());
+      throw cameraFailure("cancelled");
+    }
     const old = this.stream;
     this.stream = next;
     this.video.srcObject = next;
     await this.video.play().catch(() => {});
     old?.getTracks().forEach((t) => t.stop());
+    // The engine now agrees with the UI about which camera is in use. It did
+    // not before: a failed switch left the two disagreeing.
+    this.facingMode = wanted;
     this.lastTime = this.lastHandTime = null;
+    // The new camera's colours must not be sampled through the old camera's
+    // landmarks: those ROIs sit somewhere else on the new image, so the vital
+    // signal would read skin from the wrong place.
+    this.faceResult = null;
+    this.faceResultAt = 0;
+    this.vitalsFaceFeatures = null;
+    this.pulseGeometry = null;
+    this.poseResult = null;
+    this.poseResultAt = 0;
+    this.posture = null;
+    this.poseAt = 0;
+    this.pendingMotion = null;
+    this.vitalsMotion = 0;
+    this.motionMeter?.reset();
+    this.faceResultIntervalMs = 0;
+    this.invalidateVitals("Camera changed; waiting for a fresh signal");
     return next.getVideoTracks()[0]?.getSettings?.().facingMode || this.facingMode;
+  }
+  /**
+   * Opens the camera and turns every failure into a patient-facing error.
+   *
+   * `navigator.mediaDevices` does not exist outside a secure context, so the
+   * browser cannot be asked for a camera it has not got. The reason is checked
+   * first and reported in words; a permission prompt is never the first thing
+   * a patient sees when the page cannot work anyway.
+   */
+  async openStream(constraints) {
+    const support = cameraSupport();
+    if (!support.ok) throw cameraFailure(support.code);
+    try {
+      return await navigator.mediaDevices.getUserMedia(constraints);
+    } catch (e) {
+      // The browser's own words for the failure, translated into ours.
+      throw cameraFailure(cameraCode(e));
+    }
   }
   async start() {
     if (this.running) return;
+    // Two taps on "Start camera" must open one camera, not two.
+    if (this.starting) return this.starting;
+    const generation = ++this.generation;
+    const task = this.startCamera(generation);
+    this.starting = task;
+    try {
+      await task;
+    } finally {
+      if (this.starting === task) this.starting = null;
+    }
+  }
+  async startCamera(generation) {
     this.cycles = { face: 0, hand: 0, pose: 0, pulse: 0 };
     this.emit("status", "Loading face, two-hand and pose models…");
-    this.stream = await navigator.mediaDevices.getUserMedia({
+    const stream = await this.openStream({
       video: {
         facingMode: this.facingMode === "environment" ? { ideal: "environment" } : "user",
         width: { ideal: 640 },
@@ -114,24 +213,50 @@ export class Perception extends EventTarget {
       },
       audio: false,
     });
-    this.video.srcObject = this.stream;
-    await this.video.play();
-    this.running = true;
-    this.setActiveModule(this.activeModule);
+    // A stop() while the permission prompt was open must not leave a camera
+    // running behind the user's back.
+    if (generation !== this.generation) {
+      stream.getTracks().forEach((t) => t.stop());
+      throw cameraFailure("cancelled");
+    }
+    this.stream = stream;
+    this.video.srcObject = stream;
     try {
-      await this.initWorker();
+      await this.video.play();
+      if (generation !== this.generation) throw cameraFailure("cancelled");
+      this.running = true;
+      this.setActiveModule(this.activeModule);
+      try {
+        await this.initWorker();
+      } catch (e) {
+        this.worker?.terminate();
+        this.worker = null;
+        this.handWorker?.terminate();
+        this.handWorker = null;
+        this.emit("status", "Using compatible camera mode…");
+        await this.initMain();
+      }
     } catch (e) {
-      this.worker?.terminate();
-      this.worker = null;
-      this.handWorker?.terminate();
-      this.handWorker = null;
-      this.emit("status", "Using compatible camera mode…");
-      await this.initMain();
+      // A start that does not finish must not leave the camera running.
+      stream.getTracks().forEach((t) => t.stop());
+      if (this.stream === stream) {
+        this.stream = null;
+        this.video.srcObject = null;
+      }
+      this.running = false;
+      throw e;
     }
     this.running = true;
     this.emit("status", "Camera active · all sensing shares one stream");
     this.setActiveModule(this.activeModule);
-    this.loop();
+    // The frame loop runs on its own; a rejected frame must not become an
+    // unhandled rejection that the browser reports as an application error.
+    this.loop().catch(() => this.reportFrameFailure());
+  }
+  /** Tell the patient that tracking stopped, without letting it become an error. */
+  reportFrameFailure() {
+    this.busy = false;
+    this.emit("status", "Camera frame unavailable. Try restarting monitoring.");
   }
   async initWorker() {
     // Separate one-frame queues keep real hand samples flowing during pose work.
@@ -184,6 +309,23 @@ export class Perception extends EventTarget {
       worker.postMessage({ type: "init", role });
     });
   }
+  /**
+   * A worker that stops answering leaves its busy flag set forever, and the
+   * camera then silently produces no frames at all. A frame normally takes
+   * well under a second, so anything older than this is a stall, not a slow
+   * device: clear the flag, let the next frame through, and tell the patient.
+   */
+  checkWorkerStall(t) {
+    const stale = t - (this.workerFrameAt || 0);
+    if (this.busy && stale > WORKER_STALL_MS) {
+      this.busy = false;
+      this.emit("status", "Tracking interrupted. Reposition the camera.");
+    }
+    if (this.handBusy && t - (this.handWorkerFrameAt || 0) > WORKER_STALL_MS) {
+      this.handBusy = false;
+      this.emit("status", "Tracking interrupted. Reposition the camera.");
+    }
+  }
   async initMain() {
     const V = await import("../neuroface/vendor/vision_bundle.mjs");
     const files = await V.FilesetResolver.forVisionTasks(
@@ -202,6 +344,7 @@ export class Perception extends EventTarget {
         numFaces: 1,
         outputFaceBlendshapes: true,
         outputFacialTransformationMatrixes: true,
+        ...MODEL_THRESHOLDS.face,
       });
     } catch {
       const o = opts("../neuroface/models/face_landmarker.task");
@@ -210,6 +353,7 @@ export class Perception extends EventTarget {
         ...o,
         outputFaceBlendshapes: true,
         outputFacialTransformationMatrixes: true,
+        ...MODEL_THRESHOLDS.face,
       });
     }
     const create = async (Type, model, extra) => {
@@ -224,12 +368,12 @@ export class Perception extends EventTarget {
     this.hand = await create(
       V.HandLandmarker,
       "../neuroface/models/hand_landmarker.task",
-      { numHands: 2 },
+      { numHands: 2, ...MODEL_THRESHOLDS.hand },
     );
     this.pose = await create(
       V.PoseLandmarker,
       "../models/pose_landmarker_lite.task",
-      { numPoses: 1 },
+      { numPoses: 1, ...MODEL_THRESHOLDS.pose },
     );
     this.lastHand = 0;
     this.lastPose = 0;
@@ -237,6 +381,8 @@ export class Perception extends EventTarget {
   async loop() {
     if (!this.running) return;
     const t = performance.now();
+    // A worker that stopped answering must not freeze the camera silently.
+    this.checkWorkerStall(t);
     // Color sampling follows actual video frames, independent of slower face/hand
     // inference. Reuse the latest fresh landmarks and the existing camera only.
     if (!document.hidden && this.video.readyState >= 2 &&
@@ -280,6 +426,7 @@ export class Perception extends EventTarget {
       this.handBusy = true;
       this.lastHandTime = this.video.currentTime;
       this.lastHandFrame = t;
+      this.handWorkerFrameAt = t;
       const worker = this.handWorker;
       createImageBitmap(this.video)
         .then((bitmap) => {
@@ -301,6 +448,7 @@ export class Perception extends EventTarget {
       this.busy = true;
       this.lastTime = this.video.currentTime;
       this.lastFrame = t;
+      this.workerFrameAt = t;
       try {
         if (this.worker) {
           const bitmap = await createImageBitmap(this.video);
@@ -349,7 +497,9 @@ export class Perception extends EventTarget {
           .catch(() => (this.yoloBusy = false));
       }
     }
-    this.raf = requestAnimationFrame(() => this.loop());
+    this.raf = requestAnimationFrame(() => {
+      this.loop().catch(() => this.reportFrameFailure());
+    });
   }
   result(d) {
     if (!this.running) return;
@@ -358,16 +508,12 @@ export class Perception extends EventTarget {
       // The engine classifies intent; only the parent confirmation gate may act.
       r = this.engine.process({ ...f, commandsEnabled: true });
     const currentLandmarks = d.face.faceLandmarks?.[0];
-    const previousLandmarks = this.faceResult?.faceLandmarks?.[0];
-    const elapsed = d.t - (this.faceResultAt ?? d.t);
-    if (currentLandmarks && previousLandmarks && elapsed > 0) {
-      let displacement = 0, count = 0;
-      for (let i = 0; i < Math.min(currentLandmarks.length, previousLandmarks.length); i += 8) {
-        displacement += Math.hypot(currentLandmarks[i].x - previousLandmarks[i].x, currentLandmarks[i].y - previousLandmarks[i].y);
-        count++;
-      }
-      this.vitalsMotion = .7 * (this.vitalsMotion || 0) + .3 * displacement / Math.max(1, count) * 1000 / elapsed;
-    } else this.vitalsMotion = 0;
+    // The face-motion estimate is measured over fixed time baselines rather
+    // than between consecutive frames, so it means the same thing at 10 fps
+    // and at 40 fps. A gap holds the last value: motion is unknown, not zero.
+    this.vitalsMotion = this.motionMeter
+      ? this.motionMeter.update(d.t, currentLandmarks)
+      : this.vitalsMotion || 0;
     this.faceResult = d.face;
     this.faceResultAt = d.t;
     this.vitalsFaceFeatures = f;
@@ -382,7 +528,13 @@ export class Perception extends EventTarget {
       this.cycles.pose++;
       this.poseResult = d.pose;
       this.poseResultAt = d.t;
-      this.posture = poseFeatures(d.pose.landmarks?.[0], this.posture);
+      this.posture = poseFeatures(d.pose.landmarks?.[0], this.posture, d.t);
+      // The motion sample belongs to this pose result. It is consumed once,
+      // when it arrives, instead of being replayed on every face frame.
+      this.pendingMotion = {
+        motion: this.posture.motion,
+        motionRate: this.posture.motionRate,
+      };
       this.poseAt = d.t;
       this.emit("pose", {
         landmarks: d.pose.landmarks?.[0] ?? null,
@@ -406,8 +558,12 @@ export class Perception extends EventTarget {
       t: d.t,
       valid: r.accepted && !!poseValid,
       closed: f.eyeBlinkLeft > 0.65 && f.eyeBlinkRight > 0.65,
-      motion: this.posture?.motion || 0,
+      // null means "no new motion sample", which is unknown rather than
+      // still: a stale value must not be read as a fresh observation.
+      motion: this.pendingMotion?.motion ?? null,
+      motionRate: this.pendingMotion?.motionRate ?? null,
     });
+    this.pendingMotion = null;
     if (rest) this.emit("cue", rest);
     if (this.postureCue.update(this.posture?.sideways, !!poseValid, d.t))
       this.emit("cue", "posture");
@@ -485,7 +641,9 @@ export class Perception extends EventTarget {
       const seen = new Set();
       for (const h of this.hands) {
         seen.add(h.id);
-        if (this.handStates[h.id] !== h.pose && h.pose !== "Observing…")
+        // A pose kept through a detection flicker is stale: it may be
+        // shown, but it is never emitted as a proposal.
+        if (!h.stale && this.handStates[h.id] !== h.pose && h.pose !== "Observing…")
           this.emit("hand", { ...h, t });
         this.handStates[h.id] = h.pose;
       }
@@ -495,9 +653,36 @@ export class Perception extends EventTarget {
     this.snapshot.hands = this.hands || [];
     this.snapshot.cycles = { ...this.cycles };
   }
+  /**
+   * How old a face landmark ROI may be before its colour sample is rejected.
+   *
+   * The bound is 600 ms, or three observed face-result intervals on a device
+   * whose face results arrive slowly. A fixed 600 ms is only 1.8 intervals on
+   * a 3 Hz device, where one late face result would invalidate the vital
+   * signal for no reason. The bound is never tightened below the observed
+   * interval, and it is never shorter than it was before.
+   */
+  roiFreshnessMs() {
+    this.observeFaceResultAt();
+    return Math.max(600, 3 * (this.faceResultIntervalMs || 0));
+  }
+  /** Track the interval between face results, so a slow cadence is not read as stale. */
+  observeFaceResultAt() {
+    const at = this.faceResultAt || 0;
+    if (!at || at === this.observedFaceResultAt) return;
+    if (this.observedFaceResultAt) {
+      const interval = at - this.observedFaceResultAt;
+      if (interval > 0) {
+        this.faceResultIntervalMs = this.faceResultIntervalMs
+          ? this.faceResultIntervalMs * 0.7 + interval * 0.3
+          : interval;
+      }
+    }
+    this.observedFaceResultAt = at;
+  }
   samplePulse(result, f, t) {
     const lm = result?.faceLandmarks?.[0];
-    if (!lm || !f?.facePresent || f.faceQuality < 0.65 || t - (this.faceResultAt || 0) > 600) {
+    if (!lm || !f?.facePresent || f.faceQuality < 0.65 || t - (this.faceResultAt || 0) > this.roiFreshnessMs()) {
       this.pulse = this.vitals.invalidate("Position your face in frame, centered and well-lit", t);
       this.snapshot.pulse = this.pulse;
       return;
@@ -512,7 +697,7 @@ export class Perception extends EventTarget {
     // Landmarks change much less often than camera color frames. Recompute
     // geometry only for a new observed face result or video dimensions.
     if (this.pulseGeometry?.landmarks !== lm || this.pulseGeometry.width !== W || this.pulseGeometry.height !== H) {
-      this.pulseGeometry = { landmarks: lm, width: W, height: H, rois: vitalROIs(lm, W, H), headY: lm.reduce((sum, p) => sum + p.y, 0) / lm.length };
+      this.pulseGeometry = { landmarks: lm, width: W, height: H, rois: vitalROIs(lm, W, H), headY: medianHeadY(lm) };
     }
     const rois = this.pulseGeometry.rois, rgbSum = [0, 0, 0], boxes = [];
     let roiCount = 0;
@@ -695,9 +880,14 @@ export class Perception extends EventTarget {
     return true;
   }
   stop() {
+    // Cancel a start that is still waiting for permission, so the camera
+    // cannot come back after the user asked for it to stop.
+    this.generation++;
+    this.starting = null;
     this.running = false;
     cancelAnimationFrame(this.raf);
     this.stream?.getTracks().forEach((t) => t.stop());
+    this.stream = null;
     this.video.srcObject = null;
     this.worker?.terminate();
     this.worker = null;
@@ -723,5 +913,12 @@ export class Perception extends EventTarget {
     this.luma = null;
     this.pulseGeometry = null;
     this.emit("status", "Monitoring paused");
+  }
+  // stop() is intentionally reusable for module navigation. destroy() is only
+  // for the owning React provider unmounting, so its document listener cannot
+  // retain an obsolete engine instance.
+  destroy() {
+    this.stop();
+    document.removeEventListener("visibilitychange", this.onVisibilityChange);
   }
 }

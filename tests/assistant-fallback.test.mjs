@@ -75,10 +75,11 @@ test("an unusable answer is retried on the other route", async () => {
   assert.equal(result.reply, "Second route answer.");
 });
 
-test("an invented citation drops the citation but keeps the reply text", async () => {
+test("an invented citation is not spoken as a verified answer", async () => {
   const provider = scripted(['{"reply":"FaceSpeak reads blinks.","source_ids":["made:up"]}']);
   const result = await createAshaOrchestrator({ provider, retrieve: () => [] }).run({ patientId: "p", profile, text: "what is facespeak" });
-  assert.equal(result.reply, "FaceSpeak reads blinks.");
+  // A citation to evidence Asha does not have makes the whole reply untrustworthy (accuracy audit).
+  assert.equal(result.reply, "I could not prepare a clear reply. Please try again.");
   assert.deepEqual(result.sources, []);
   assert.equal(result.orchestration.verified, false);
 });

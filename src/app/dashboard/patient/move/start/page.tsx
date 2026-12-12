@@ -117,11 +117,15 @@ function Wizard() {
   }
 
   // The layout already shows the urgent guidance while a lockout runs; nothing here can start a workout.
-  if (lockoutActive(lockout, Date.now())) return <p className="text-muted">{tx(lang, "Move is paused for your safety.", "নিরাপত্তার জন্য মুভ বন্ধ আছে।")}</p>;
-  if (screening.status === "emergency_stop") return <UrgentCard reasons={screening.reasons} />;
+  if (lockoutActive(lockout, Date.now()))
+    return (
+      <Panel className="mx-auto max-w-2xl" titleLevel={1} title={tx(lang, "Move is paused for your safety.", "নিরাপত্তার জন্য মুভ বন্ধ আছে।")} />
+    );
+  if (screening.status === "emergency_stop") return <UrgentCard headingLevel={1} reasons={screening.reasons} />;
 
   const card = (heading: string, body: React.ReactNode, help?: string) => (
-    <Panel className="mx-auto max-w-2xl" title={<span className="text-lg">{heading}</span>} description={help}>
+    // Each step is a page in its own right, so its question is the heading.
+    <Panel className="mx-auto max-w-2xl" titleLevel={1} title={<span className="text-lg">{heading}</span>} description={help}>
       <div aria-live="polite">{body}</div>
       <div className="mt-6 flex justify-between">
         {index > 0 ? (
@@ -141,7 +145,7 @@ function Wizard() {
   if (step === "category")
     return card(
       tx(lang, "What do you want to work on?", "কী নিয়ে কাজ করতে চান?"),
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {CATEGORIES.map((c) => (
           <Choice key={c.id} selected={a.category === c.id} onClick={() => (set({ category: c.id, goal: undefined }), next())}>
             <span className="block font-medium text-ink">{lang === "bn" ? c.titleBn : c.title}</span>
@@ -159,13 +163,13 @@ function Wizard() {
           <>
             <p>Many people with heart conditions can exercise, and regular activity is often part of their care. The right type and amount depends on your condition, so it should come from your clinician.</p>
             <p>ASHA won't build a heart exercise routine by itself. You can record your clinician's clearance and then choose a gentle beginner plan, or follow a plan your clinician assigns.</p>
-            <p className="rounded-xl bg-red-50 p-3 text-sm text-red-900">Chest pain or pressure, fainting, unusual breathlessness or a racing heartbeat that doesn't settle mean stop and get urgent help (call 999).</p>
+            <p className="rounded-xl bg-danger-soft p-3 text-sm text-danger">Chest pain or pressure, fainting, unusual breathlessness or a racing heartbeat that doesn't settle mean stop and get urgent help (call 999).</p>
           </>
         ) : (
           <p>Medical rehabilitation needs a clinician's assessment. General fitness plans aren't used as recovery prescriptions. If your clinician uses ASHA Clinic, their plan appears under Clinician programs once you've shared Move with them.</p>
         )}
         <div className="flex flex-wrap gap-2 pt-2">
-          <Link href={`${BASE}/clinician`} className="inline-flex h-11 items-center rounded-full bg-brand px-5 font-medium text-white">
+          <Link href={`${BASE}/clinician`} className="inline-flex h-11 items-center rounded-full bg-brand px-5 font-medium text-on-brand">
             {clinicianPrograms.length ? "Open my clinician plans" : "Clinician programs"}
           </Link>
           {a.category === "heart" && (
@@ -181,7 +185,7 @@ function Wizard() {
     return card(
       tx(lang, "What best describes your goal?", "আপনার লক্ষ্য কোনটি?"),
       <div className="space-y-3">
-        <div className="grid gap-3">
+        <div className="grid grid-cols-1 gap-3">
           {(GOALS[a.category as keyof typeof GOALS] ?? []).map((g: { id: string; label: string; clarify?: string }) => (
             <Choice key={g.id} selected={a.goal === g.id} onClick={() => (set({ goal: g.id, clarified: !g.clarify }), g.clarify ? undefined : next())}>
               <span className="font-medium text-ink">{g.label}</span>
@@ -189,7 +193,7 @@ function Wizard() {
           ))}
         </div>
         {goal?.clarify && (
-          <div className="rounded-2xl bg-amber-50 p-4 text-amber-950 ring-1 ring-amber-200" role="note">
+          <div className="rounded-2xl bg-warn-soft p-4 text-warn ring-1 ring-warn-line" role="note">
             <p className="font-medium">An honest note</p>
             <p className="mt-1 text-sm">{goal.clarify}</p>
             <Button className="mt-3" size="sm" onClick={() => (set({ clarified: true }), next())}>
@@ -204,7 +208,7 @@ function Wizard() {
   if (step === "level")
     return card(
       tx(lang, "How active are you now?", "এখন আপনি কতটা সক্রিয়?"),
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {LEVELS.map((l) => (
           <Choice key={l.id} selected={a.level === l.id} onClick={() => (set({ level: l.id }), next())}>
             <span className="font-medium text-ink">{tx(lang, l.en, l.bn)}</span>
@@ -216,7 +220,7 @@ function Wizard() {
   if (step === "access")
     return card(
       tx(lang, "Any movement needs?", "চলাচলে কোনো প্রয়োজন?"),
-      <div className="grid gap-3">
+      <div className="grid grid-cols-1 gap-3">
         <Choice selected={a.seatedOnly === false && !a.needSupport} onClick={() => (set({ seatedOnly: false, needSupport: false }), next())}>
           <span className="font-medium text-ink">I can stand and move freely</span>
         </Choice>
@@ -232,7 +236,7 @@ function Wizard() {
   if (step === "equipment")
     return card(
       tx(lang, "Do you have a stable chair?", "স্থির চেয়ার আছে?"),
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Choice selected={a.noChair === false} onClick={() => (set({ noChair: false }), next())}>
           <span className="font-medium text-ink">Yes, a stable chair without wheels</span>
         </Choice>
@@ -277,7 +281,7 @@ function Wizard() {
     return card(
       tx(lang, "Where is the pain?", "কোথায় ব্যথা?"),
       <div className="space-y-3">
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {PAIN_AREAS.map((p: { id: string; en: string; bn: string }) => (
             <Choice key={p.id} selected={painAreas.includes(p.id)} onClick={() => setPainAreas((x) => (x.includes(p.id) ? x.filter((y) => y !== p.id) : [...x, p.id]))}>
               <span className="font-medium text-ink">{tx(lang, p.en, p.bn)}</span>
@@ -294,7 +298,7 @@ function Wizard() {
   if (step === "camera")
     return card(
       tx(lang, "Camera or manual?", "ক্যামেরা নাকি নিজে গোনা?"),
-      <div className="grid gap-3">
+      <div className="grid grid-cols-1 gap-3">
         <Choice selected={a.mode === "camera"} onClick={() => (set({ mode: "camera" }), buildPlan(), next())}>
           <span className="block font-medium text-ink">Use my camera to count</span>
           <span className="block text-sm text-muted">Video is processed on this device and is never uploaded or saved. Only your counts are kept, here on this device.</span>
@@ -318,7 +322,7 @@ function Wizard() {
         </ul>
         <p>You can record that a clinician has cleared you for general activity, or follow a plan they assign. ASHA can't give medical clearance itself.</p>
         <div className="flex flex-wrap gap-2">
-          <Link href={`${BASE}/safety#clearance`} className="inline-flex h-11 items-center rounded-full bg-brand px-5 font-medium text-white">
+          <Link href={`${BASE}/safety#clearance`} className="inline-flex h-11 items-center rounded-full bg-brand px-5 font-medium text-on-brand">
             Record clearance
           </Link>
           <Link href={`${BASE}/clinician`} className="inline-flex h-11 items-center rounded-full bg-brand-soft px-5 font-medium text-brand">
@@ -345,7 +349,7 @@ function Wizard() {
           <span>Remember my safety answers on this device so I'm not asked every time. (“Right now” symptoms are always asked.)</span>
         </label>
         {error && (
-          <p role="alert" className="mt-3 text-sm text-red-700">
+          <p role="alert" className="mt-3 text-sm text-danger">
             {error}
           </p>
         )}

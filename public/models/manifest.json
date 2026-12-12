@@ -14,7 +14,7 @@
       "source": "https://huggingface.co/onnx-community/yolo26n-pose-ONNX/resolve/main/onnx/model.onnx"
     },
     {
-      "file": "app/ort.wasm.min.mjs",
+      "file": "engine/ort.wasm.min.mjs",
       "bytes": 48259,
       "sha256": "6ef726f355b791129f7ddf3f62e7877a16b9b777abe87004b8ab306e6b9cf265",
       "source": "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/ort.wasm.min.mjs"
@@ -37,6 +37,16 @@
       "createdAt": "2026-11-26",
       "license": "Backbone Apache-2.0; training images: Open Images V7 (CC BY 2.0 images, CC BY 4.0 labels), BD-Food33 (CC0), Bangladeshi Street Food (CC BY 4.0)",
       "use": "Nutrition: on-device food recognition (65 foods incl. 31 Bangladeshi dishes + not food), experimental, always confirmed by the person. Replaced models/asha-food-66-int8.onnx (EfficientNetV2-B0) on 2026-11-26."
+    },
+    {
+      "file": "models/yolov8_foodseg103.onnx",
+      "bytes": 14707923,
+      "sha256": "d81ba2e44c45cead8c20581f2185928fa1a33fbf0e8643fbce4bdf476df201c5",
+      "source": "https://huggingface.co/magnusdtd/yolov8-foodseg103/resolve/main/yolov8_foodseg103.onnx",
+      "downloadedAt": "2026-11-16",
+      "publishedAt": "2025-11-19",
+      "license": "AGPL-3.0 (stated in the model's embedded metadata); training dataset FoodSeg103 is Apache-2.0",
+      "use": "Nutrition: instance segmentation of 104 ingredient-level food classes, run on-device on a still photograph. Proposals only - the person confirms every food."
     }
   ]
 }

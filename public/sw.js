@@ -1,16 +1,24 @@
-const CACHE = "asha-live-v1";
+const CACHE = "asha-live-v2";
 // App shell for offline use: hashed Next.js build files and the pages someone has opened.
 // Pages are static shells (records live in the browser, never in the HTML), and API responses
 // are never cached.
 const SHELL_CACHE = "asha-shell-v1";
 const OFFLINE_PAGE = "/offline.html";
 const SHELL_PAGES = /^\/(dashboard(\/.*)?|privacy|terms|disclaimer)?$/;
-const EVERYDAY_CACHE = 'asha-everyday-v1';
+const EVERYDAY_CACHE = 'asha-everyday-v3';
 const EVERYDAY_ASSETS = ['/everyday.html', '/app/everyday/main.js', '/app/everyday/style.css', '/app/everyday/fonts.css',
+  '/app/asha-tokens.css', '/app/asha-fonts.css',
+  '/fonts/figtree-latin.woff2', '/fonts/figtree-latin-ext.woff2', '/fonts/fraunces-latin.woff2', '/fonts/fraunces-latin-ext.woff2', '/fonts/anek-bangla-latin.woff2', '/fonts/anek-bangla-bangla.woff2',
   '/app/everyday/contracts.js', '/app/everyday/evidence.js', '/app/everyday/platform.js', '/app/everyday/model-registry.js',
   '/app/everyday/safety.js', '/app/everyday/companion-safety.js', '/app/everyday/care.js', '/app/everyday/clinic.js', '/app/everyday/nutrition.js', '/app/everyday/foods.js',
   '/app/everyday/move.js', '/app/everyday/move-engine.js', '/app/everyday/eyespeak.js', '/app/everyday/gaze-engine.js',
-  '/app/speech-capture.js', '/engine/speech-capture.js', '/assets/assets/images/asha-avatar.png', '/assets/brand/asha-favicon-48.png'];
+  '/app/speech-capture.js', '/engine/speech-capture.js', '/engine/uuid.js', '/engine/camera-support.js',
+  '/app/nutrition/catalogue/index.js', '/app/nutrition/catalogue/records.js', '/app/nutrition/catalogue/recipes.js',
+  '/app/nutrition/engine.js', '/app/nutrition/portion.js',
+  '/app/nutrition/vision/map.js', '/app/nutrition/vision/contract.js', '/app/nutrition/vision/policy.js',
+  '/app/nutrition/vision/quality.js', '/app/nutrition/vision/seg-codec.js', '/app/nutrition/vision/seg-labels.js',
+  '/engine/food-segmenter-worker.js',
+  '/assets/assets/images/asha-avatar.png', '/assets/brand/asha-favicon-48.png'];
 // Old build files pile up across releases; keep the newest few hundred.
 async function trim(cache, max = 400) {
   const keys = await cache.keys();
@@ -21,7 +29,7 @@ self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
       .open(CACHE)
-      .then((c) => c.addAll(["./app/style.css", "./engine/icon.svg"]))
+      .then((c) => c.addAll(["./app/style.css", "./app/asha-tokens.css", "./app/asha-fonts.css", "./engine/icon.svg"]))
       .then(() => caches.open(SHELL_CACHE).then((c) => c.addAll([OFFLINE_PAGE])))
       .then(() => caches.open(EVERYDAY_CACHE).then((c) => c.addAll(EVERYDAY_ASSETS)))
       .catch(() => {}),
@@ -80,7 +88,10 @@ self.addEventListener("fetch", (event) => {
   if (
     event.request.method === "GET" &&
     u.origin === self.location.origin &&
-    (/\.(task|onnx|wasm)$/.test(u.pathname) || u.pathname.startsWith('/neuroface/vendor/'))
+    (/\.(task|onnx|wasm)$/.test(u.pathname) ||
+      u.pathname === '/engine/ort.wasm.min.mjs' ||
+      u.pathname === '/engine/ort-wasm-simd-threaded.mjs' ||
+      u.pathname.startsWith('/neuroface/vendor/'))
   ) {
     event.respondWith(
       caches.open(CACHE).then(async (cache) => {

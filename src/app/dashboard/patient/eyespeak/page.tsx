@@ -11,10 +11,10 @@ import { Calibration } from "@/features/eyespeak/Calibration";
 import type { CalibrationResult, Feed } from "@/features/eyespeak/Calibration";
 import { eyeOpenness } from "@/features/eyespeak/cursor-logic.js";
 import { EyeOverlay } from "@/features/eyespeak/EyeOverlay";
-import { BOARD_LABEL, BOARD_LIMITS, boardFor, extractGazeFeatures, predictGaze } from "@/features/eyespeak/gaze";
+import { BOARD_LABEL, BOARD_LIMITS, boardFor, cursorOk, extractGazeFeatures, predictGaze } from "@/features/eyespeak/gaze";
 import type { Features, Sample } from "@/features/eyespeak/gaze";
-import { eyeSpeakStore, useEyeSpeak } from "@/features/eyespeak/store";
-import type { CursorClick } from "@/features/eyespeak/store";
+import { eyeSpeakStore, screenChanged, useEyeSpeak } from "@/features/eyespeak/store";
+import type { BoardKind, CursorClick } from "@/features/eyespeak/store";
 import { CameraView } from "@/features/perception/CameraView";
 import { useActiveModule, usePerception, usePerceptionEvent } from "@/features/perception/PerceptionProvider";
 import type { FrameLandmarks } from "@/lib/engine/types";
@@ -32,12 +32,19 @@ const CLICKS: { value: CursorClick; label: string }[] = [
   { value: "dwell", label: "Hold your look" },
   { value: "both", label: "Either" },
 ];
-const pill = (on: boolean) => `rounded-full px-3 py-1 text-sm font-medium ${on ? "bg-white text-ink shadow-sm" : "text-muted"}`;
+const pill = (on: boolean) => `rounded-full px-3 py-1 text-sm font-medium ${on ? "bg-surface text-ink shadow-sm" : "text-muted"}`;
 
 export default function EyeSpeakPage() {
   useActiveModule("eyespeak");
   const { state: camera, mirrored } = usePerception();
-  const es = useEyeSpeak();
+  const model = useEyeSpeak((s) => s.model);
+  const screen = useEyeSpeak((s) => s.screen);
+  const remember = useEyeSpeak((s) => s.remember);
+  const dwellMs = useEyeSpeak((s) => s.dwellMs);
+  const showDot = useEyeSpeak((s) => s.showDot);
+  const cursor = useEyeSpeak((s) => s.cursor);
+  const cursorClick = useEyeSpeak((s) => s.cursorClick);
+  const overlay = useEyeSpeak((s) => s.mode);
   const consumer = useRef<((f: Features, t: number, open: number | null) => void) | null>(null);
   const feed: Feed = useCallback((c) => {
     consumer.current = c;
@@ -47,18 +54,16 @@ export default function EyeSpeakPage() {
   // Face results per second, shown so a slow device is visible (gaze selection needs steady results).
   const rate = useRef({ last: 0, fps: 0 });
   const [fps, setFps] = useState(0);
-  const [overlay, setOverlay] = useState<null | "full" | "check" | "board" | "scan" | "spell" | "spell-scan">(null);
   const [result, setResult] = useState<CalibrationResult | null>(null);
   const [problem, setProblem] = useState("");
-  useEffect(() => () => eyeSpeakStore.set({ boardOpen: false, inUse: false }), []);
-  useEffect(() => {
-    if (eyeSpeakStore.get().inUse !== (overlay !== null)) eyeSpeakStore.set({ inUse: overlay !== null });
-  }, [overlay]);
+  useEffect(() => () => eyeSpeakStore.set({ mode: null }), []);
 
   usePerceptionEvent<FrameLandmarks>("landmarks", (f) => {
     const features = extractGazeFeatures(f.face, f.videoSize.width, f.videoSize.height) as Features;
     const t = f.faceAt ?? f.timestampMs;
-    consumer.current?.(features, t, eyeOpenness(f.face, f.videoSize.width, f.videoSize.height));
+    // How open the eyes are only matters to the calibration and the board.
+    const c = consumer.current;
+    if (c) c(features, t, eyeOpenness(f.face, f.videoSize.width, f.videoSize.height));
     const r = rate.current;
     if (r.last && t > r.last) r.fps = r.fps ? r.fps * 0.9 + (1000 / (t - r.last)) * 0.1 : 1000 / (t - r.last);
     r.last = t;
@@ -74,34 +79,31 @@ export default function EyeSpeakPage() {
   }, camera === "on");
 
   const tracking = camera === "on" && !!live?.valid;
-  const validation = es.checked ? es.model?.validation ?? null : null;
+  const validation = model?.validation ?? null;
   const size = boardFor(validation);
-  const cursorOk = size === 9 || size === 6;
-  const screenChanged = !!es.screen && typeof window !== "undefined" && (Math.abs(es.screen.w - innerWidth) > innerWidth * 0.1 || Math.abs(es.screen.h - innerHeight) > innerHeight * 0.1);
+  const cursorReady = cursorOk(size);
 
   const finished = (r: CalibrationResult) => {
-    setOverlay(null);
+    eyeSpeakStore.set({ mode: null });
     setProblem("");
     setResult(r);
     eyeSpeakStore.setModel(r.model, { w: innerWidth, h: innerHeight });
   };
   const stopped = (reason?: string) => {
-    setOverlay(null);
+    eyeSpeakStore.set({ mode: null });
     if (reason) setProblem(reason);
   };
-  const openBoard = (kind: "board" | "scan" | "spell" | "spell-scan" = "board") => {
-    eyeSpeakStore.set({ boardOpen: true });
-    setOverlay(kind);
+  const openBoard = (kind: BoardKind = "board") => {
+    eyeSpeakStore.set({ mode: kind });
   };
   const closeBoard = useCallback(() => {
-    eyeSpeakStore.set({ boardOpen: false });
-    setOverlay(null);
+    eyeSpeakStore.set({ mode: null });
   }, []);
 
   const predictions = useMemo(() => {
     if (!result) return [];
     return result.check
-      .map((s: Sample) => ({ s, p: predictGaze(result.model, s.features, { requireValidation: false }) as { valid: boolean; x?: number; y?: number } }))
+      .map((s: Sample) => ({ s, p: predictGaze(result.model, s.features, { requireValidation: false }) as { valid: boolean; x?: number; y?: number; confidence?: number } }))
       .filter((x) => x.p.valid);
   }, [result]);
 
@@ -121,11 +123,11 @@ export default function EyeSpeakPage() {
         </CameraView>
         <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-3">
           <p className="flex min-w-0 basis-full items-center gap-2 text-sm sm:basis-0 sm:flex-1" role="status" data-testid="eye-status">
-            <span className={`size-2 shrink-0 rounded-full ${tracking ? "bg-emerald-500" : camera === "on" ? "bg-amber-500" : "bg-line"}`} />
+            <span className={`size-2 shrink-0 rounded-full ${tracking ? "bg-good-strong" : camera === "on" ? "bg-warn-strong" : "bg-line"}`} />
             <span>
               {camera !== "on" ? "Camera off" : !live ? "Looking for your face…" : live.valid ? "Both eyes and irises tracked" : live.reason}
               {camera === "on" && live && fps > 0 && (
-                <span className={fps < 5 ? "text-amber-700" : "text-muted"} data-testid="eye-rate" data-fps={fps}>
+                <span className={fps < 5 ? "text-warn" : "text-muted"} data-testid="eye-rate" data-fps={fps}>
                   {" "}· {fps} per second{fps < 5 ? ". Slow: close other apps for steadier selection." : ""}
                 </span>
               )}
@@ -146,20 +148,20 @@ export default function EyeSpeakPage() {
         </h2>
         <p className="mt-0.5 mb-3 text-sm text-muted">Look at 12 dots, one at a time, for about 25 seconds. The last 3 dots measure how accurate gaze is for you, on this screen.</p>
         {problem && (
-          <p className="mb-3 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800 ring-1 ring-amber-200" role="alert">
+          <p className="mb-3 rounded-xl bg-warn-soft px-4 py-3 text-sm text-warn ring-1 ring-warn-line" role="alert">
             Calibration stopped: {problem}
           </p>
         )}
-        {es.model && !es.checked && (
+        {model && !model.validation && (
           <p className="mb-3 text-sm text-ink">A calibration from an earlier visit is saved on this device. Run the 3-dot check before using it.</p>
         )}
-        {screenChanged && <p className="mb-3 text-sm text-amber-700">The window size changed since calibrating. Calibrate again for accurate selection.</p>}
+        {screenChanged(screen) && <p className="mb-3 text-sm text-warn">The window size changed since calibrating. Calibrate again for accurate selection.</p>}
         <div className="flex flex-wrap gap-2">
-          <Button onClick={() => setOverlay("full")} disabled={!tracking} className={DIM}>
-            {es.model ? "Calibrate again" : "Start calibration"}
+          <Button onClick={() => eyeSpeakStore.set({ mode: "calibrate" })} disabled={!tracking} className={DIM}>
+            {model ? "Calibrate again" : "Start calibration"}
           </Button>
-          {es.model && (
-            <Button variant="secondary" onClick={() => setOverlay("check")} disabled={!tracking} className={DIM}>
+          {model && (
+            <Button variant="secondary" onClick={() => eyeSpeakStore.set({ mode: "check" })} disabled={!tracking} className={DIM}>
               Quick 3-dot check
             </Button>
           )}
@@ -167,7 +169,7 @@ export default function EyeSpeakPage() {
         {!tracking && <p className="mt-2 text-xs text-muted">Available once both eyes are tracked.</p>}
 
         {validation && (
-          <div className="mt-5 rounded-2xl bg-white p-5 ring-1 ring-line" data-testid="accuracy">
+          <div className="mt-5 rounded-2xl bg-surface p-5 ring-1 ring-line" data-testid="accuracy">
             <div className="flex flex-wrap items-start gap-6">
               <dl className="grid min-w-0 flex-1 grid-cols-2 gap-4">
                 <div>
@@ -214,11 +216,11 @@ export default function EyeSpeakPage() {
             )}
           </div>
         )}
-        {es.model && (
+        {model && (
           <div className="mt-3 divide-y divide-line">
             <Switch
-              checked={es.remember}
-              onChange={(remember) => eyeSpeakStore.set({ remember })}
+              checked={remember}
+              onChange={(keep) => eyeSpeakStore.set({ remember: keep })}
               label="Remember this calibration on this device"
               description="Saves numbers about your eye positions and the screen size, never video. It must pass the 3-dot check again next time."
             />
@@ -238,7 +240,7 @@ export default function EyeSpeakPage() {
           {size ? `Open the board (${BOARD_LABEL[size]})` : "Open the board"}
         </Button>
         {!size && <p className="mt-2 text-xs text-muted">Available after a calibration that is accurate enough.</p>}
-        <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-3 rounded-2xl bg-white px-5 py-4 ring-1 ring-line">
+        <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-3 rounded-2xl bg-surface px-5 py-4 ring-1 ring-line">
           <span className="min-w-0 flex-1 basis-60">
             <span className="block font-medium text-ink">Blink scanning</span>
             <span className="block text-sm text-muted">No calibration needed. A light moves over all 9 words, one at a time, and a slow blink chooses the lit word. Slower than looking, but it works at any accuracy.</span>
@@ -247,21 +249,21 @@ export default function EyeSpeakPage() {
             Start blink scanning
           </Button>
         </div>
-        <div className="mt-4 divide-y divide-line rounded-2xl bg-white px-5 ring-1 ring-line">
+        <div className="mt-4 divide-y divide-line rounded-2xl bg-surface px-5 ring-1 ring-line">
           <div className="flex flex-wrap items-center justify-between gap-3 py-3">
             <span>
               <span className="block font-medium text-ink">Selection time</span>
-              <span className="block text-xs text-muted">Blink scanning lights each word for {((es.dwellMs + 600) / 1000).toFixed(1)} s.</span>
+              <span className="block text-xs text-muted">Blink scanning lights each word for {((dwellMs + 600) / 1000).toFixed(1)} s.</span>
             </span>
             <div className="flex gap-1 rounded-full bg-wash p-1" role="group" aria-label="Selection time">
               {DWELL.map((d) => (
-                <button key={d.ms} aria-pressed={es.dwellMs === d.ms} onClick={() => eyeSpeakStore.setDwell(d.ms)} className={pill(es.dwellMs === d.ms)}>
+                <button key={d.ms} aria-pressed={dwellMs === d.ms} onClick={() => eyeSpeakStore.setDwell(d.ms)} className={pill(dwellMs === d.ms)}>
                   {d.label}
                 </button>
               ))}
             </div>
           </div>
-          <Switch checked={es.showDot} onChange={(showDot) => eyeSpeakStore.set({ showDot })} label="Show where Asha thinks you’re looking" description="A ring follows your gaze on the board." />
+          <Switch checked={showDot} onChange={(showDot) => eyeSpeakStore.set({ showDot })} label="Show where Asha thinks you’re looking" description="A ring follows your gaze on the board." />
         </div>
       </section>
 
@@ -273,21 +275,21 @@ export default function EyeSpeakPage() {
           A ring follows your gaze on every Asha page. Look at a button and blink slowly, with your eyes closed for about a second, to click it. Normal blinks don’t click. When buttons are too close together for your accuracy, Asha shows them as big tiles to choose from.
         </p>
         <Button
-          onClick={() => eyeSpeakStore.set({ cursor: !es.cursor, cursorPaused: false })}
-          disabled={!es.cursor && (!cursorOk || camera !== "on")}
-          variant={es.cursor ? "secondary" : "primary"}
+          onClick={() => eyeSpeakStore.set({ cursor: !cursor, cursorPaused: false })}
+          disabled={!cursor && (!cursorReady || camera !== "on")}
+          variant={cursor ? "secondary" : "primary"}
           className={DIM}
           data-testid="cursor-toggle"
         >
-          {es.cursor ? "Turn off eye cursor" : "Turn on eye cursor"}
+          {cursor ? "Turn off eye cursor" : "Turn on eye cursor"}
         </Button>
-        {!cursorOk && <p className="mt-2 text-xs text-muted">Available after a calibration accurate enough for 6 or 9 tiles. Ordinary buttons are smaller than board tiles.</p>}
-        <div className="mt-4 divide-y divide-line rounded-2xl bg-white px-5 ring-1 ring-line">
+        {!cursorReady && <p className="mt-2 text-xs text-muted">Available after a calibration accurate enough for 6 or 9 tiles. Ordinary buttons are smaller than board tiles.</p>}
+        <div className="mt-4 divide-y divide-line rounded-2xl bg-surface px-5 ring-1 ring-line">
           <div className="flex flex-wrap items-center justify-between gap-3 py-3">
             <span className="font-medium text-ink">Click with</span>
             <div className="flex flex-wrap gap-1 rounded-full bg-wash p-1" role="group" aria-label="Click with">
               {CLICKS.map((c) => (
-                <button key={c.value} aria-pressed={es.cursorClick === c.value} onClick={() => eyeSpeakStore.set({ cursorClick: c.value })} className={pill(es.cursorClick === c.value)}>
+                <button key={c.value} aria-pressed={cursorClick === c.value} onClick={() => eyeSpeakStore.set({ cursorClick: c.value })} className={pill(cursorClick === c.value)}>
                   {c.label}
                 </button>
               ))}
@@ -316,7 +318,7 @@ export default function EyeSpeakPage() {
           </Button>
         </div>
         {!size && <p className="mt-2 text-xs text-muted">Looking needs a calibration that is accurate enough. Blink scanning works without one.</p>}
-        <Link href="/dashboard/patient/eyespeak/keyboard" className="group mt-4 flex items-center gap-4 rounded-2xl bg-white px-5 py-4 ring-1 ring-line hover:bg-wash">
+        <Link href="/dashboard/patient/eyespeak/keyboard" className="group mt-4 flex items-center gap-4 rounded-2xl bg-surface px-5 py-4 ring-1 ring-line hover:bg-wash">
           <span className="min-w-0 flex-1">
             <span className="block font-medium text-ink">Full keyboard, phrases and Bangla</span>
             <span className="block text-sm text-muted">English and Bangla letters, saved phrases and switch scanning. Its keys are small, so use touch or a switch there.</span>
@@ -325,11 +327,11 @@ export default function EyeSpeakPage() {
         </Link>
       </section>
 
-      {(overlay === "full" || overlay === "check") && <Calibration mode={overlay} model={es.model} feed={feed} onDone={finished} onCancel={stopped} />}
-      {overlay === "board" && size !== 0 && es.model && <Board size={size} model={es.model} dwellMs={es.dwellMs} showDot={es.showDot} feed={feed} onExit={closeBoard} />}
-      {overlay === "scan" && <Board size={9} mode="scan" model={es.model} dwellMs={es.dwellMs} showDot={false} feed={feed} onExit={closeBoard} />}
-      {overlay === "spell" && size !== 0 && es.model && <Board spell size={size} model={es.model} dwellMs={es.dwellMs} showDot={es.showDot} feed={feed} onExit={closeBoard} />}
-      {overlay === "spell-scan" && <Board spell size={9} mode="scan" model={es.model} dwellMs={es.dwellMs} showDot={false} feed={feed} onExit={closeBoard} />}
+      {(overlay === "calibrate" || overlay === "check") && <Calibration mode={overlay} model={model} feed={feed} onDone={finished} onCancel={stopped} />}
+      {overlay === "board" && size !== 0 && model && <Board size={size} model={model} dwellMs={dwellMs} showDot={showDot} feed={feed} onExit={closeBoard} />}
+      {overlay === "scan" && <Board size={9} mode="scan" model={model} dwellMs={dwellMs} showDot={false} feed={feed} onExit={closeBoard} />}
+      {overlay === "spell" && size !== 0 && model && <Board spell size={size} model={model} dwellMs={dwellMs} showDot={showDot} feed={feed} onExit={closeBoard} />}
+      {overlay === "spell-scan" && <Board spell size={9} mode="scan" model={model} dwellMs={dwellMs} showDot={false} feed={feed} onExit={closeBoard} />}
     </div>
   );
 }

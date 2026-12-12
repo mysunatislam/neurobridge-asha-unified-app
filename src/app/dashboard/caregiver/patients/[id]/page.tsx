@@ -23,6 +23,9 @@ export default function PatientDetail() {
   const [assessment, setAssessment] = useState<Assessment | null>(null);
   const [support, setSupport] = useState<SupportContext | null>(null);
   const [saved, setSaved] = useState("");
+  // A failed save used to be an unhandled rejection: nothing on screen
+  // changed and the caregiver was left thinking it had worked.
+  const [error, setError] = useState("");
 
   useEffect(() => {
     if (entry && active?.patientId !== id) select(id);
@@ -36,21 +39,36 @@ export default function PatientDetail() {
     setSupport(profile.supportContext);
   }, [profile]);
 
-  if (!entry) return <p className="text-muted">This patient isn’t linked on this device.</p>;
+  if (!entry)
+    return (
+      <Panel titleLevel={1} title="Patient not found">
+        <p className="text-muted">This patient isn’t linked on this device.</p>
+      </Panel>
+    );
 
   async function save() {
     if (!entry || !assessment || !support) return;
-    await api("session", { cred: entry, body: { action: "update", label, assessment, supportContext: support, voice: profile?.voice ?? {} } });
-    sessionStore.upsertCare({ ...entry, label });
-    setSaved("Saved");
-    await refresh();
+    setError("");
+    try {
+      await api("session", { cred: entry, body: { action: "update", label, assessment, supportContext: support, voice: profile?.voice ?? {} } });
+      sessionStore.upsertCare({ ...entry, label });
+      setSaved("Saved");
+      await refresh();
+    } catch {
+      setError("Couldn't save. Check the connection and try again.");
+    }
   }
 
   async function remove() {
     if (!entry || !confirm(`Delete ${entry.label}'s care circle for everyone? This can't be undone.`)) return;
-    await api("session", { cred: entry, body: { action: "delete", confirm: "DELETE" } });
-    sessionStore.removeCare(entry.patientId);
-    router.push("/dashboard/caregiver/patients");
+    setError("");
+    try {
+      await api("session", { cred: entry, body: { action: "delete", confirm: "DELETE" } });
+      sessionStore.removeCare(entry.patientId);
+      router.push("/dashboard/caregiver/patients");
+    } catch {
+      setError("Couldn't delete the care circle. Nothing was deleted. Try again.");
+    }
   }
 
   return (
@@ -65,7 +83,12 @@ export default function PatientDetail() {
           </>
         }
       />
-      <div className="grid gap-6 xl:grid-cols-[1.4fr_1fr]">
+      {error && (
+        <p className="mb-4 rounded-xl bg-danger-soft px-4 py-3 text-sm text-danger ring-1 ring-danger-line" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1.4fr_minmax(0,1fr)]">
         <Panel title="Abilities" description="Guides suggestions only">
           {assessment ? <AssessmentFields value={assessment} onChange={(a) => (setAssessment(a), setSaved(""))} /> : <p className="text-muted">Loading…</p>}
         </Panel>
@@ -88,14 +111,14 @@ export default function PatientDetail() {
             <Button onClick={save} disabled={!assessment}>
               Save changes
             </Button>
-            {saved && <span className="text-sm text-emerald-700">{saved}</span>}
+            {saved && <span className="text-sm text-good">{saved}</span>}
           </div>
           <Panel title="Remove">
             <div className="flex flex-wrap gap-2">
               <Button variant="secondary" size="sm" onClick={() => (sessionStore.removeCare(entry.patientId), router.push("/dashboard/caregiver/patients"))}>
                 Remove from this device
               </Button>
-              <button onClick={remove} className="h-9 rounded-full px-3 text-sm font-medium text-red-700 hover:bg-red-50">
+              <button onClick={remove} className="h-9 rounded-full px-3 text-sm font-medium text-danger hover:bg-danger-soft">
                 Delete care circle
               </button>
             </div>

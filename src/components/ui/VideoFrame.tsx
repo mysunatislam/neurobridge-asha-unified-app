@@ -57,7 +57,7 @@ export function VideoFrame({ src, youtubeId, poster, posterAlt, label, duration,
       ) : (
         <button
           type="button"
-          className="group absolute inset-0 text-white disabled:cursor-default"
+          className="group absolute inset-0 text-on-veil disabled:cursor-default"
           onClick={() => setPlaying(true)}
           disabled={!playable}
           aria-label={playable ? `Play: ${label ?? posterAlt}` : posterAlt}
@@ -65,25 +65,25 @@ export function VideoFrame({ src, youtubeId, poster, posterAlt, label, duration,
           {poster ? (
             <Image src={poster} alt={posterAlt} fill sizes="(max-width: 768px) 100vw, 900px" className="object-cover" />
           ) : (
-            <span className="absolute inset-0 bg-[radial-gradient(120%_90%_at_50%_0%,#dbeafe_0%,#eff6ff_45%,#ffffff_100%)]">
+            <span className="absolute inset-0 bg-[radial-gradient(120%_90%_at_50%_0%,var(--asha-brand-mint)_0%,var(--asha-brand-soft)_45%,var(--asha-canvas)_100%)]">
               <Image
                 src="/assets/assets/images/asha-avatar.png"
                 alt={posterAlt}
                 width={168}
                 height={168}
-                className="absolute top-[42%] left-1/2 size-24 -translate-x-1/2 -translate-y-1/2 rounded-full object-cover shadow-card ring-8 ring-white sm:size-40"
+                className="absolute top-[42%] left-1/2 size-24 -translate-x-1/2 -translate-y-1/2 rounded-full object-cover shadow-card ring-8 ring-surface sm:size-40"
               />
             </span>
           )}
-          {poster && <span className="absolute inset-0 bg-gradient-to-t from-heading/50 via-transparent to-transparent" />}
+          {poster && <span className="absolute inset-0 bg-gradient-to-t from-veil/50 via-transparent to-transparent" />}
           {label && (
-            <span className="absolute bottom-5 left-1/2 flex -translate-x-1/2 items-center gap-3 rounded-full bg-heading/75 py-2 pr-5 pl-2 whitespace-nowrap backdrop-blur-md transition group-enabled:group-hover:bg-heading/90 sm:bottom-8">
-              <span className="grid size-10 place-items-center rounded-full bg-white text-brand">
+            <span className="absolute bottom-5 left-1/2 flex max-w-[calc(100%-2rem)] -translate-x-1/2 items-center gap-3 rounded-full bg-veil/75 py-2 pr-5 pl-2 backdrop-blur-md transition group-enabled:group-hover:bg-veil/90 sm:bottom-8">
+              <span className="grid size-10 shrink-0 place-items-center rounded-full bg-surface text-brand">
                 <PlayIcon />
               </span>
-              <span className="text-left leading-tight">
-                <span className="block font-medium">{label}</span>
-                <span className="block text-sm text-white/80">{playable ? duration : "Video coming soon"}</span>
+              <span className="min-w-0 text-left leading-tight">
+                <span className="block truncate font-medium">{label}</span>
+                <span className="block truncate text-sm text-white/80">{playable ? duration : "Video coming soon"}</span>
               </span>
             </span>
           )}

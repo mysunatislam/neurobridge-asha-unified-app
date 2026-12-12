@@ -15,15 +15,27 @@ import { QuestionCard } from "@/features/nutrition/QuestionCard";
 import { Assumptions, ItemCard, MealSummary } from "@/features/nutrition/Results";
 import { alsoOnPlate, recognisedFrom, SCAN_RULE, SLOW_SCAN_RULE, StabilityTracker, suggestionsFrom } from "@/features/nutrition/scan.js";
 
-// A live-scan answer slower than this counts as a slow device (shows a hint, relaxes the steadiness rule).
-const SLOW_SCAN_MS = 2500;
 import { NutritionFlow } from "@/features/nutrition/state.js";
 import { nutritionStore, useNutrition, type MealLog } from "@/features/nutrition/store";
 import { pilotLog } from "@/features/pilot/log";
 import type { Answer, Capture, Item, Meal, Question, Suggestion, Text, VisionResult } from "@/features/nutrition/types";
 import { useFoodVision } from "@/features/nutrition/useFoodVision";
 import { WeekChart } from "@/features/nutrition/WeekChart";
+import { CATALOGUE_LITE, toReviewFoods, useFoodSegmenter } from "@/features/nutrition/useFoodSegmenter";
+import { Review, type ReviewFood } from "@/features/nutrition/Review";
+import { VisionMealResult, type VisionMeal } from "@/features/nutrition/VisionResult";
+import { calculateMeal } from "../../../../../public/app/nutrition/engine.js";
+import { MISSING_INFO_TEXT } from "../../../../../public/app/nutrition/vision/contract.js";
+import { sessionStore } from "@/features/session/store";
+import { api } from "@/lib/api";
+import { engineModule } from "@/lib/engine/load";
+import type { CameraSupportModule } from "@/lib/engine/types";
 import { cn } from "@/lib/cn";
+import { useDocumentLanguage } from "@/lib/document-lang";
+import { requestId } from "@/lib/uuid";
+
+// A live-scan answer slower than this counts as a slow device (shows a hint, relaxes the steadiness rule).
+const SLOW_SCAN_MS = 2500;
 
 type Screen = string;
 type Method = Capture["method"];
@@ -33,6 +45,19 @@ const tx = (lang: string, en: string, bn: string) => (lang === "bn" ? bn : en);
 const fmt = formatValue as (v: unknown, key: string, lang: string) => string;
 const DISH = DISHES as Record<string, { id: string; category: string; en: string; bn: string }>;
 const ADDABLE = ["rice", "dal", "fish_curry", "banana", "mango", "orange", "guava", "apple", "pear", "peach", "pomegranate", "tomato", "strawberries", "packaged", "other"];
+
+// The shared camera-support probe, loaded once from /engine at runtime. It is
+// loaded defensively: the camera still works if the probe cannot be fetched.
+let cameraSupportModule: Promise<CameraSupportModule | null> | null = null;
+function loadCameraSupport(): Promise<CameraSupportModule | null> {
+  cameraSupportModule ??= engineModule<CameraSupportModule>("camera-support").catch(
+    (err) => {
+      console.warn("Camera support probe unavailable", err);
+      return null;
+    },
+  );
+  return cameraSupportModule;
+}
 const SCANNING = ["SCANNING", "QUALITY_WAIT", "CANDIDATE_STABLE"];
 
 const QUALITY_TEXT: Record<string, Text> = {
@@ -49,10 +74,20 @@ function canvasToUrl(canvas: HTMLCanvasElement) {
 
 export default function NutritionPage() {
   const lang = useNutrition((s) => s.language);
+  // The Nutrition screen speaks one language at a time: the document says so
+  // while this screen is open, and English again once it is left.
+  useDocumentLanguage(lang);
   const autoFreeze = useNutrition((s) => s.autoFreeze);
   const log = useNutrition((s) => s.log);
   const perception = usePerception();
   const vision = useFoodVision();
+  const segmenter = useFoodSegmenter();
+  // The picture's own review. `visionFoods` is what the camera proposed, `visionMeal` is what the
+  // person confirmed. They are kept apart: a proposal is never silently a record.
+  const [visionFoods, setVisionFoods] = useState<ReviewFood[]>([]);
+  const [visionMissing, setVisionMissing] = useState<{ code: string; message: string; messageBn: string }[]>([]);
+  const [visionMeal, setVisionMeal] = useState<VisionMeal | null>(null);
+  const [visionBusy, setVisionBusy] = useState(false);
 
   const [screen, setScreen] = useState<Screen>("IDLE");
   const flow = useRef<NutritionFlow | null>(null);
@@ -66,6 +101,8 @@ export default function NutritionPage() {
   const [photo, setPhoto] = useState<string | null>(null);
   const [still, setStill] = useState<{ suggestions: Suggestion[]; recognised?: Recognised[]; vision: VisionResult | null } | null>(null);
   const [error, setError] = useState<string>("");
+  // Why the camera could not start, when the reason is worth saying in full.
+  const [cameraReason, setCameraReason] = useState<string>("");
   const [notice, setNotice] = useState<string>("");
   const [scanInfo, setScanInfo] = useState<{ tentative: string | null; warnings: string[]; face: boolean; steady: boolean }>({ tentative: null, warnings: [], face: false, steady: false });
   const [slow, setSlow] = useState(false);
@@ -115,12 +152,23 @@ export default function NutritionPage() {
   }, []);
 
   const openCamera = useCallback(async () => {
+    // A browser with no camera API (an http:// address on the LAN) cannot open
+    // one at all. Check first, so the shared camera is not paused for nothing.
+    const support = await loadCameraSupport();
+    const probe = support?.cameraSupport();
+    if (probe && !probe.ok) throw support!.cameraFailure(probe.code);
     // One camera at a time: the shared camera (front, for requests) pauses while scanning food.
     if (perceptionRef.current.state === "on") {
       perceptionRef.current.stop();
       pausedShared.current = true;
     }
-    const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+    let s: MediaStream;
+    try {
+      s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+    } catch (err) {
+      if (support) throw support.cameraFailure(support.cameraCode(err));
+      throw new Error("The camera could not start. Please try again.");
+    }
     stream.current = s;
     const v = video.current;
     if (v) {
@@ -153,6 +201,7 @@ export default function NutritionPage() {
     setFocus(null);
     setError("");
     setNotice("");
+    setCameraReason("");
     setLoggedId(null);
     baseCanvas.current = workCanvas.current = null;
     go("IDLE");
@@ -214,10 +263,18 @@ export default function NutritionPage() {
     try {
       await openCamera();
     } catch (err) {
-      const name = (err as DOMException)?.name;
-      if (name === "NotAllowedError" || name === "SecurityError") go("PERMISSION_DENIED");
-      else {
-        setError(name === "NotFoundError" ? tx(lang, "No camera was found on this device.", "এই ডিভাইসে ক্যামেরা পাওয়া যায়নি।") : tx(lang, "The camera couldn't start. Another app may be using it.", "ক্যামেরা চালু হয়নি। অন্য কোনো অ্যাপ হয়তো ব্যবহার করছে।"));
+      const code = (err as { code?: string })?.code ?? (err as DOMException)?.name;
+      if (code === "not-allowed" || code === "NotAllowedError" || code === "SecurityError") {
+        setCameraReason("");
+        go("PERMISSION_DENIED");
+      } else if (code === "insecure-context") {
+        // The camera cannot work on an insecure address. The photo and manual
+        // paths still can, so the patient keeps those.
+        setCameraReason(tx(lang, "The camera needs a secure (https) address. Ask your caregiver for the https link to this app.", "ক্যামেরার জন্য নিরাপদ (https) ঠিকানা দরকার। আপনার পরিচর্যাকারীর কাছে এই অ্যাপের https লিঙ্ক চান।"));
+        go("PERMISSION_DENIED");
+      } else {
+        setCameraReason("");
+        setError(code === "not-found" || code === "NotFoundError" ? tx(lang, "No camera was found on this device.", "এই ডিভাইসে ক্যামেরা পাওয়া যায়নি।") : tx(lang, "The camera couldn't start. Another app may be using it.", "ক্যামেরা চালু হয়নি। অন্য কোনো অ্যাপ হয়তো ব্যবহার করছে।"));
         go("ERROR");
       }
       return;
@@ -375,20 +432,166 @@ export default function NutritionPage() {
     go("IMAGE_VALIDATED");
   };
 
+  // ---- the picture path: segment, then ask -------------------------------------------------------------------------
+  // The food segmenter finds WHERE each food is on the plate. It is loaded only now, never at
+  // startup: the model plus the runtime is about 26 MB and most visits never analyse a photo.
   const acceptPhoto = async () => {
     const c = workCanvas.current;
     if (!c || !go("ANALYZING")) return;
-    const r = await analyzeStill(c);
-    mealId.current = crypto.randomUUID();
-    setItems(toItems(r.suggestions, r.vision, "upload"));
-    go("FOOD_REVIEW");
+    mealId.current = requestId();
+    setVisionBusy(true);
+    segmenter.load();
+    const r = await segmenter.detect(c);
+    setVisionBusy(false);
+    if (r.timedOut || r.items.length === 0) {
+      // The detector did not answer, or the picture held nothing it could name. Nothing is
+      // invented to fill the gap: the person is asked to name the food themselves.
+      const fallback = await analyzeStill(c);
+      setItems(toItems(fallback.suggestions, fallback.vision, "upload"));
+      setNotice(
+        tx(
+          lang,
+          "ASHA could not find any food in this picture. Please choose the foods yourself.",
+          "আশা এই ছবিতে কোনো খাবার খুঁজে পায়নি। খাবারগুলো নিজে বেছে নিন।",
+        ),
+      );
+      go("FOOD_REVIEW");
+      return;
+    }
+    const foods = toReviewFoods(r.items as never, c.width, c.height);
+    setVisionFoods(foods);
+    setVisionMissing(
+      foods.length === 0
+        ? []
+        : [
+            {
+              code: "no_portion",
+              message: MISSING_INFO_TEXT.portion_required.en,
+              messageBn: MISSING_INFO_TEXT.portion_required.bn,
+            },
+          ],
+    );
+    setVisionMeal(null);
+    go("VISION_REVIEW");
   };
+
+  /** The person changed one of the camera's proposals. The correction replaces the proposal. */
+  const changeVisionFood = useCallback((uid: string, patch: Partial<ReviewFood>) => {
+    setVisionFoods((all) => all.map((f) => (f.uid === uid ? { ...f, ...patch } : f)));
+  }, []);
+
+  const removeVisionFood = useCallback((uid: string) => {
+    setVisionFoods((all) => all.filter((f) => f.uid !== uid));
+  }, []);
+
+  const addVisionFood = useCallback((foodId: string) => {
+    const entry = CATALOGUE_LITE.find((c) => c.foodId === foodId);
+    if (!entry) return;
+    setVisionFoods((all) => [
+      ...all,
+      {
+        uid: `manual-${foodId}-${all.length}`,
+        foodId,
+        proposedName: entry.name,
+        proposedNameBn: entry.nameBn,
+        score: null,
+        modelLabel: null,
+        alternatives: [],
+        grams: null,
+        method: null,
+        uncertainty: null,
+        areaRatio: null,
+        region: null,
+        unidentified: false,
+        corrected: true,
+      },
+    ]);
+  }, []);
+
+  /** Calculate the confirmed foods. The calculator is the shared one, so the server agrees. */
+  const confirmVisionFoods = useCallback(() => {
+    const chosen = visionFoods.filter((f) => !f.unidentified && f.foodId && f.grams && f.grams > 0);
+    const meal = calculateMeal(
+      chosen.map((f) => ({ uid: f.uid, foodId: f.foodId as string, grams: f.grams as number })),
+    );
+    setVisionMeal({
+      status: meal.status,
+      total: meal.total,
+      excluded: meal.excluded.map((uid) => visionFoods.find((f) => f.uid === uid)?.proposedName ?? uid),
+      items: meal.items.map((item) => {
+        const food = visionFoods.find((f) => f.uid === item.uid);
+        return {
+          foodId: item.foodId,
+          name: food?.proposedName ?? item.foodId,
+          nameBn: food?.proposedNameBn ?? item.foodId,
+          grams: item.portionGrams,
+          method: food?.method ?? "weighed",
+          nutrients: item.nutrients,
+          databaseRecordId: item.databaseRecordId,
+          assumptions: (item.assumptions ?? []) as { en: string; bn: string }[],
+        };
+      }),
+    });
+    go("VISION_RESULT");
+  }, [go, visionFoods]);
+
+  /** Save the confirmed meal. The server recalculates it; this is only the local mirror. */
+  const saveVisionMeal = useCallback(async () => {
+    if (!visionMeal) return;
+    setVisionBusy(true);
+    const cred = sessionStore.get().patient;
+    const items = visionMeal.items.map((i) => ({ foodId: i.foodId, grams: i.grams, method: i.method }));
+    try {
+      if (cred) {
+        await api("nutrition", { cred, body: { action: "log", confirmed: true, items } });
+      }
+    } catch (err) {
+      setNotice(
+        tx(
+          lang,
+          "The meal could not be saved to the server, so it is only on this device for now.",
+          "খাবারটি সার্ভারে সংরক্ষণ করা যায়নি, তাই এখন শুধু এই ডিভাইসে আছে।",
+        ),
+      );
+    }
+    // The local mirror is written either way: the person's record of their own meal is not lost
+    // because a network call failed.
+    nutritionStore.addLog({
+      id: mealId.current || requestId(),
+      loggedAt: new Date().toISOString(),
+      captureMethod: "upload",
+      status: visionMeal.status,
+      total: Object.fromEntries(Object.entries(visionMeal.total).map(([k, v]) => [k, { min: v ?? 0, max: null }])),
+      eaten: null,
+      excluded: visionMeal.excluded,
+      items: visionMeal.items.map((i) => ({
+        uid: i.foodId,
+        dishId: i.foodId,
+        label: { en: i.name, bn: i.nameBn },
+        status: "estimate",
+        eaten: null,
+        nutrients: Object.fromEntries(Object.entries(i.nutrients).map(([k, v]) => [k, { min: v ?? 0, max: null }])),
+        canonical: { grams: i.grams, method: i.method },
+        answers: {},
+        sources: i.databaseRecordId
+          ? [{ databaseRecordId: i.databaseRecordId, databaseSource: "USDA FoodData Central", dataVersion: null, verification: "source_verified" }]
+          : [],
+      })),
+      dataVersion: "asha-nutrition-v5/2026-11-10",
+      engineVersion: "asha-nutrition-engine/1",
+      model: { id: "yolov8_foodseg103", version: "foodseg103-768" },
+      photoStored: false,
+    });
+    setVisionBusy(false);
+    setLoggedId(mealId.current);
+    go("LOGGED");
+  }, [go, lang, visionMeal]);
 
   // ---- review, questions, result ----------------------------------------------------------------
   const confirmStill = () => {
     if (!go("FOOD_REVIEW")) return;
     stopCamera();
-    mealId.current = crypto.randomUUID();
+    mealId.current = requestId();
     setItems(toItems(still?.suggestions ?? [], still?.vision ?? null, "live_scan"));
   };
 
@@ -397,7 +600,7 @@ export default function NutritionPage() {
     if (flow.current!.state === "IDLE") go("MODE_SELECTED");
     if (!go("MANUAL")) return;
     if (!photo) setMethod("manual");
-    mealId.current = crypto.randomUUID();
+    mealId.current = requestId();
     go("FOOD_REVIEW");
   };
 
@@ -465,7 +668,7 @@ export default function NutritionPage() {
     const r = flow.current!.logOnce(() => {
       const byUid = Object.fromEntries(items.map((i) => [i.uid, i]));
       const entry: MealLog = {
-        id: mealId.current || crypto.randomUUID(),
+        id: mealId.current || requestId(),
         loggedAt: new Date().toISOString(),
         captureMethod: method,
         status: meal.status,
@@ -543,7 +746,7 @@ export default function NutritionPage() {
       actions={
         <div className="flex rounded-full bg-wash p-1" role="group" aria-label="Language / ভাষা">
           {(["en", "bn"] as const).map((l) => (
-            <button key={l} type="button" aria-pressed={lang === l} onClick={() => setLang(l)} className={cn("min-h-9 rounded-full px-3 text-sm font-medium", lang === l ? "bg-white text-ink shadow" : "text-muted")} lang={l}>
+            <button key={l} type="button" aria-pressed={lang === l} onClick={() => setLang(l)} className={cn("min-h-9 rounded-full px-3 text-sm font-medium", lang === l ? "bg-surface text-ink shadow" : "text-muted")} lang={l}>
               {l === "en" ? "English" : "বাংলা"}
             </button>
           ))}
@@ -567,14 +770,14 @@ export default function NutritionPage() {
 
       {(screen === "IDLE" || screen === "MODE_SELECTED") && (
         <div className="space-y-6">
-          {notice && <p className="rounded-xl bg-amber-50 px-4 py-3 text-amber-900 ring-1 ring-amber-200">{notice}</p>}
-          <div className="grid gap-4 sm:grid-cols-2">
-            <button type="button" onClick={() => void startLive()} className="flex min-h-36 flex-col items-start gap-3 rounded-2xl bg-brand p-5 text-left text-white shadow-sm focus:outline-none focus-visible:ring-4 focus-visible:ring-brand/40" data-testid="nutrition-scan">
+          {notice && <p className="rounded-xl bg-warn-soft px-4 py-3 text-warn ring-1 ring-warn-line">{notice}</p>}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <button type="button" onClick={() => void startLive()} className="flex min-h-36 flex-col items-start gap-3 rounded-2xl bg-brand p-5 text-left text-on-brand shadow-sm focus:outline-none focus-visible:ring-4 focus-visible:ring-brand/40" data-testid="nutrition-scan">
               <CameraIcon size={28} />
               <span className="text-xl font-semibold">{tx(lang, "Scan food live", "লাইভ স্ক্যান")}</span>
-              <span className="text-white/85">{tx(lang, "Point your camera at the plate. ASHA takes the photo when it's steady.", "প্লেটের দিকে ক্যামেরা ধরুন। স্থির হলে আশা ছবি তোলে।")}</span>
+              <span className="text-on-brand/85">{tx(lang, "Point your camera at the plate. ASHA takes the photo when it's steady.", "প্লেটের দিকে ক্যামেরা ধরুন। স্থির হলে আশা ছবি তোলে।")}</span>
             </button>
-            <button type="button" onClick={startUpload} className="flex min-h-36 flex-col items-start gap-3 rounded-2xl bg-white p-5 text-left ring-1 ring-line shadow-sm hover:bg-wash focus:outline-none focus-visible:ring-4 focus-visible:ring-brand/40" data-testid="nutrition-upload">
+            <button type="button" onClick={startUpload} className="flex min-h-36 flex-col items-start gap-3 rounded-2xl bg-surface p-5 text-left ring-1 ring-line shadow-sm hover:bg-wash focus:outline-none focus-visible:ring-4 focus-visible:ring-brand/40" data-testid="nutrition-upload">
               <NutritionIcon size={28} className="text-brand" />
               <span className="text-xl font-semibold text-ink">{tx(lang, "Upload a photo", "ছবি আপলোড")}</span>
               <span className="text-muted">{tx(lang, "Choose a photo of your meal from the gallery.", "গ্যালারি থেকে খাবারের ছবি বাছুন।")}</span>
@@ -597,15 +800,15 @@ export default function NutritionPage() {
 
       {showCamera && (
         <div className="mx-auto max-w-xl space-y-4">
-          <div className="relative mx-auto aspect-square w-full max-w-[min(100%,70vh)] overflow-hidden rounded-2xl bg-heading" data-testid="nutrition-viewfinder">
+          <div className="relative mx-auto aspect-square w-full max-w-[min(100%,70vh)] overflow-hidden rounded-2xl bg-veil" data-testid="nutrition-viewfinder">
             <video ref={video} muted playsInline className={cn("absolute inset-0 size-full object-cover", screen === "SNAPSHOT_FROZEN" && photo && "invisible")} aria-label={tx(lang, "Camera view", "ক্যামেরার দৃশ্য")} />
             {screen === "SNAPSHOT_FROZEN" && photo && (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={photo} alt={tx(lang, "The photo ASHA took", "আশার তোলা ছবি")} className="absolute inset-0 size-full object-cover" />
             )}
-            <div aria-hidden="true" className={cn("pointer-events-none absolute left-[10%] top-[10%] size-[80%] rounded-2xl border-4", scanInfo.tentative ? "border-emerald-300" : "border-white/80", screen === "SNAPSHOT_FROZEN" && "border-white")} />
+            <div aria-hidden="true" className={cn("pointer-events-none absolute left-[10%] top-[10%] size-[80%] rounded-2xl border-4", scanInfo.tentative ? "border-good-line" : "border-surface/80", screen === "SNAPSHOT_FROZEN" && "border-surface")} />
             {scanInfo.tentative && SCANNING.includes(screen) && (
-              <span className="absolute left-1/2 top-3 -translate-x-1/2 rounded-full bg-white/95 px-3 py-1 text-sm font-medium text-ink" data-testid="nutrition-tentative">
+              <span className="absolute left-1/2 top-3 -translate-x-1/2 rounded-full bg-surface/95 px-3 py-1 text-sm font-medium text-ink" data-testid="nutrition-tentative">
                 {tx(lang, "Possible: ", "সম্ভবত: ")}
                 {visionLabel(scanInfo.tentative, lang)} · {tx(lang, "experimental", "পরীক্ষামূলক")}
               </span>
@@ -618,11 +821,11 @@ export default function NutritionPage() {
                 {notice || scanMessage}
               </p>
               <div className="flex justify-center">
-                <button type="button" onClick={() => void freeze()} className="grid size-20 place-items-center rounded-full bg-brand text-white shadow-lg ring-4 ring-brand-soft focus:outline-none focus-visible:ring-brand/50" aria-label={tx(lang, "Capture photo now", "এখনই ছবি তুলুন")} data-testid="nutrition-shutter">
+                <button type="button" onClick={() => void freeze()} className="grid size-20 place-items-center rounded-full bg-brand text-on-brand shadow-lg ring-4 ring-brand-soft focus:outline-none focus-visible:ring-brand/50" aria-label={tx(lang, "Capture photo now", "এখনই ছবি তুলুন")} data-testid="nutrition-shutter">
                   <CameraIcon size={30} />
                 </button>
               </div>
-              <div className="rounded-2xl bg-white px-4 ring-1 ring-line">
+              <div className="rounded-2xl bg-surface px-4 ring-1 ring-line">
                 <Switch checked={autoFreeze} onChange={(v) => {
                   nutritionStore.set({ autoFreeze: v });
                   setArmed(v);
@@ -643,7 +846,7 @@ export default function NutritionPage() {
           {screen === "SNAPSHOT_FROZEN" && (
             <div className="space-y-3" data-testid="nutrition-frozen">
               <StillFindings still={still} lang={lang} />
-              <div className="grid gap-2 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <Button onClick={confirmStill} disabled={!still} data-testid="nutrition-confirm">
                   {tx(lang, "Confirm and continue", "নিশ্চিত করে এগোন")}
                 </Button>
@@ -683,7 +886,7 @@ export default function NutritionPage() {
                 </Button>
                 <label className="flex items-center gap-2 text-sm text-ink">
                   {tx(lang, "Crop to the centre", "মাঝখানে কাটুন")}
-                  <input type="range" min={1} max={3} step={0.25} value={zoom} onChange={(e) => setZoom(Number(e.target.value))} aria-valuetext={`${zoom}×`} className="w-32" />
+                  <input type="range" min={1} max={3} step={0.25} value={zoom} onChange={(e) => setZoom(Number(e.target.value))} aria-valuetext={`${zoom}×`} className="h-6 w-32" />
                 </label>
               </div>
               <p className="text-sm text-muted">{tx(lang, "Photo details such as location and time were removed. This copy stays on this device.", "অবস্থান ও সময়ের মতো ছবির তথ্য সরানো হয়েছে। এই কপি এই ডিভাইসেই থাকে।")}</p>
@@ -712,9 +915,9 @@ export default function NutritionPage() {
       )}
 
       {(screen === "ERROR" || screen === "PERMISSION_DENIED") && (
-        <div className="mx-auto max-w-xl space-y-4 rounded-2xl bg-white p-5 ring-1 ring-line" role="alert" data-testid="nutrition-error">
-          <h2 className="text-lg font-semibold text-ink">{screen === "PERMISSION_DENIED" ? tx(lang, "Camera permission is off", "ক্যামেরার অনুমতি বন্ধ") : tx(lang, "Something didn't work", "কিছু একটা কাজ করেনি")}</h2>
-          <p className="text-muted">{screen === "PERMISSION_DENIED" ? tx(lang, "ASHA can't use the camera. You can allow it in your browser's site settings, upload a photo instead, or enter the food without a photo.", "আশা ক্যামেরা ব্যবহার করতে পারছে না। ব্রাউজারের সাইট সেটিংসে অনুমতি দিন, ছবি আপলোড করুন, বা ছবি ছাড়া খাবার লিখুন।") : error}</p>
+        <div className="mx-auto max-w-xl space-y-4 rounded-2xl bg-surface p-5 ring-1 ring-line" role="alert" data-testid="nutrition-error">
+          <h2 className="text-lg font-semibold text-ink">{screen === "PERMISSION_DENIED" ? (cameraReason ? tx(lang, "The camera isn't available here", "এখানে ক্যামেরা পাওয়া যাচ্ছে না") : tx(lang, "Camera permission is off", "ক্যামেরার অনুমতি বন্ধ")) : tx(lang, "Something didn't work", "কিছু একটা কাজ করেনি")}</h2>
+          <p className="text-muted">{screen === "PERMISSION_DENIED" ? cameraReason || tx(lang, "ASHA can't use the camera. You can allow it in your browser's site settings, upload a photo instead, or enter the food without a photo.", "আশা ক্যামেরা ব্যবহার করতে পারছে না। ব্রাউজারের সাইট সেটিংসে অনুমতি দিন, ছবি আপলোড করুন, বা ছবি ছাড়া খাবার লিখুন।") : error}</p>
           <div className="flex flex-wrap gap-2">
             <Button onClick={() => {
               go("RETRY");
@@ -736,6 +939,33 @@ export default function NutritionPage() {
             </Button>
           </div>
         </div>
+      )}
+
+      {screen === "VISION_REVIEW" && (
+        <Review
+          lang={lang}
+          foods={visionFoods}
+          photoUrl={photo}
+          catalogue={CATALOGUE_LITE}
+          missing={visionMissing}
+          busy={visionBusy}
+          onChange={changeVisionFood}
+          onRemove={removeVisionFood}
+          onAdd={addVisionFood}
+          onConfirm={confirmVisionFoods}
+          onDiscard={discard}
+        />
+      )}
+
+      {screen === "VISION_RESULT" && visionMeal && (
+        <VisionMealResult
+          lang={lang}
+          meal={visionMeal}
+          busy={visionBusy}
+          onSave={() => void saveVisionMeal()}
+          onEdit={() => go("VISION_REVIEW")}
+          onDiscard={discard}
+        />
       )}
 
       {screen === "FOOD_REVIEW" && (
@@ -787,7 +1017,7 @@ export default function NutritionPage() {
           <h2 className="text-xl font-semibold text-ink">{screen === "EDIT_ANSWERS" ? tx(lang, "Improve the estimate", "অনুমান আরও ঠিক করুন") : tx(lang, "Check your answers", "উত্তরগুলো দেখুন")}</h2>
           <p className="text-muted">{tx(lang, "Change anything that isn't right. Each food is counted once.", "যা ঠিক নয় বদলান। প্রতিটি খাবার একবারই গোনা হয়।")}</p>
           {items.map((it) => (
-            <section key={it.uid} className="rounded-2xl bg-white p-4 ring-1 ring-line" data-testid="review-item" data-dish={it.dishId}>
+            <section key={it.uid} className="rounded-2xl bg-surface p-4 ring-1 ring-line" data-testid="review-item" data-dish={it.dishId}>
               <h3 className="font-semibold text-ink">{L(lang, DISH[it.dishId])}</h3>
               <dl className="mt-2 divide-y divide-line">
                 {(applicable(it) as Question[]).map((q) => (
@@ -838,14 +1068,14 @@ export default function NutritionPage() {
               <span className="text-sm text-muted">{tx(lang, "or choose for each food below.", "বা নিচে প্রতিটি খাবারের জন্য বাছুন।")}</span>
             </div>
           )}
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {meal.items.map((r) => (
               <ItemCard key={r.uid} r={r} lang={lang} eaten={eaten[r.uid] ?? null} onEaten={screen === "RESULT" ? (c) => setEaten((e) => ({ ...e, [r.uid]: c })) : undefined} />
             ))}
           </div>
           <Assumptions meal={meal} lang={lang} />
           {screen === "RESULT" ? (
-            <div className="sticky bottom-0 -mx-4 flex flex-wrap gap-2 border-t border-line bg-white/95 px-4 py-3 backdrop-blur sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0">
+            <div className="sticky bottom-0 -mx-4 flex flex-wrap gap-2 border-t border-line bg-surface/95 px-4 py-3 backdrop-blur sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0">
               <Button onClick={logMeal} disabled={meal.counted.length > 0 && !meal.eaten} data-testid="nutrition-log">
                 {tx(lang, "Log this meal", "খাবারটি লিখে রাখুন")}
               </Button>
@@ -867,7 +1097,7 @@ export default function NutritionPage() {
                 <Button onClick={reset} disabled={!settled}>
                   {tx(lang, "Log another meal", "আরেকটি খাবার লিখুন")}
                 </Button>
-                <Link href={askHref} className="inline-flex h-11 items-center rounded-full px-5 font-medium text-brand hover:bg-white">
+                <Link href={askHref} className="inline-flex h-11 items-center rounded-full px-5 font-medium text-brand hover:bg-surface">
                   {tx(lang, "Ask ASHA about this meal", "এই খাবার নিয়ে আশাকে জিজ্ঞেস করুন")}
                 </Link>
               </div>
@@ -877,7 +1107,7 @@ export default function NutritionPage() {
       )}
 
       {screen === "DISCARDED" && (
-        <div className="mx-auto max-w-xl rounded-2xl bg-white p-5 ring-1 ring-line" role="status" data-testid="nutrition-discarded">
+        <div className="mx-auto max-w-xl rounded-2xl bg-surface p-5 ring-1 ring-line" role="status" data-testid="nutrition-discarded">
           <p className="font-semibold text-ink">{tx(lang, "Discarded. Nothing was saved.", "বাদ দেওয়া হয়েছে। কিছুই সংরক্ষণ হয়নি।")}</p>
           <Button className="mt-3" onClick={reset}>
             {tx(lang, "Start again", "আবার শুরু করুন")}
@@ -893,12 +1123,12 @@ function StillFindings({ still, lang }: { still: { suggestions: Suggestion[]; re
   const v = still.vision;
   const warn = [...(v?.quality?.warnings ?? []).filter((w) => QUALITY_TEXT[w]).map((w) => L(lang, QUALITY_TEXT[w])), ...((v?.faceCount ?? 0) > 0 ? [tx(lang, "A face is in this photo. It isn't saved, but you may want to retake it with only the food.", "ছবিতে মুখ আছে। এটি সংরক্ষণ হয় না, তবু শুধু খাবার রেখে আবার তুলতে পারেন।")] : [])];
   return (
-    <div className="rounded-2xl bg-white p-4 ring-1 ring-line" aria-live="polite" data-testid="nutrition-still-findings">
+    <div className="rounded-2xl bg-surface p-4 ring-1 ring-line" aria-live="polite" data-testid="nutrition-still-findings">
       {still.suggestions.length ? (
         <p className="text-lg text-ink">
           {tx(lang, "ASHA's camera suggests: ", "আশার ক্যামেরার পরামর্শ: ")}
           <strong>{still.suggestions.map((s) => L(lang, DISH[s.dishId])).join(", ")}</strong>
-          <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">{tx(lang, "experimental, check it", "পরীক্ষামূলক, যাচাই করুন")}</span>
+          <span className="ml-2 rounded-full bg-warn-soft px-2 py-0.5 text-xs font-semibold text-warn">{tx(lang, "experimental, check it", "পরীক্ষামূলক, যাচাই করুন")}</span>
         </p>
       ) : still.recognised?.length && still.recognised[0].score >= FOOD_VISION.minScore ? (
         <p className="text-lg text-ink" data-testid="nutrition-recognised">
@@ -915,7 +1145,7 @@ function StillFindings({ still, lang }: { still: { suggestions: Suggestion[]; re
         <p className="text-lg text-ink">{v?.unavailable || v?.timeout || v?.error ? tx(lang, "No camera suggestion this time. You'll choose the foods next.", "এবার ক্যামেরার পরামর্শ নেই। এরপর আপনি খাবার বাছবেন।") : tx(lang, "ASHA's camera didn't recognise a food it knows. You'll choose the foods next.", "আশার ক্যামেরা চেনা কোনো খাবার পায়নি। এরপর আপনি খাবার বাছবেন।")}</p>
       )}
       {warn.map((w) => (
-        <p key={w} className="mt-1 text-sm text-amber-900">
+        <p key={w} className="mt-1 text-sm text-warn">
           {w}
         </p>
       ))}
@@ -931,7 +1161,7 @@ function FoodReview({ lang, photo, still, items, method, onRemove, onAdd, onNext
         <img src={photo} alt={tx(lang, "Your meal photo", "আপনার খাবারের ছবি")} className="max-h-64 w-full rounded-2xl object-cover" />
       )}
       {method !== "manual" && <StillFindings still={still} lang={lang} />}
-      <section className="rounded-2xl bg-white p-4 ring-1 ring-line">
+      <section className="rounded-2xl bg-surface p-4 ring-1 ring-line">
         <h2 className="text-lg font-semibold text-ink">{tx(lang, "What's on the plate?", "প্লেটে কী আছে?")}</h2>
         <p className="text-sm text-muted">{tx(lang, "Add each food separately (for example rice, dal and fish curry), so each one is counted once.", "প্রতিটি খাবার আলাদা করে যোগ করুন (যেমন ভাত, ডাল, মাছের ঝোল), যাতে প্রতিটি একবার গোনা হয়।")}</p>
         <ul className="mt-3 space-y-2" data-testid="nutrition-chips">
@@ -967,7 +1197,7 @@ function FoodReview({ lang, photo, still, items, method, onRemove, onAdd, onNext
         <h3 className="mt-4 text-sm font-medium text-ink">{tx(lang, "Add a food", "খাবার যোগ করুন")}</h3>
         <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4" data-testid="nutrition-add">
           {ADDABLE.map((id) => (
-            <button key={id} type="button" onClick={() => onAdd(id)} className="min-h-12 rounded-xl bg-white px-3 py-2 text-left font-medium text-ink ring-1 ring-line hover:bg-wash focus:outline-none focus-visible:ring-2 focus-visible:ring-brand" data-dish={id}>
+            <button key={id} type="button" onClick={() => onAdd(id)} className="min-h-12 rounded-xl bg-surface px-3 py-2 text-left font-medium text-ink ring-1 ring-line hover:bg-wash focus:outline-none focus-visible:ring-2 focus-visible:ring-brand" data-dish={id}>
               + {L(lang, DISH[id])}
             </button>
           ))}
@@ -999,7 +1229,7 @@ function MealHistory({ log, lang }: { log: MealLog[]; lang: string }) {
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   };
   return (
-    <section aria-labelledby="meal-log" className="rounded-2xl bg-white p-4 ring-1 ring-line" data-testid="nutrition-history">
+    <section aria-labelledby="meal-log" className="rounded-2xl bg-surface p-4 ring-1 ring-line" data-testid="nutrition-history">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="meal-log" className="text-lg font-semibold text-ink">
           {tx(lang, "Your meal log (this device)", "আপনার খাবারের তালিকা (এই ডিভাইস)")}
@@ -1010,7 +1240,7 @@ function MealHistory({ log, lang }: { log: MealLog[]; lang: string }) {
               {tx(lang, "Export", "এক্সপোর্ট")}
             </Button>
             {confirmClear ? (
-              <Button size="sm" variant="ghost" className="text-red-700" onClick={() => {
+              <Button size="sm" variant="ghost" className="text-danger" onClick={() => {
                 nutritionStore.clear();
                 setConfirmClear(false);
               }}>

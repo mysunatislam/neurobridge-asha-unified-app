@@ -12,7 +12,7 @@ const BIG_CAMERA = ["facespeak", "vitalsense", "breathing", "posture", "calibrat
 /** Persistent camera + live signal summary at the bottom of the patient sidebar. */
 export function CameraDock() {
   const pathname = usePathname();
-  const { state, snapshot, stop } = usePerception();
+  const { state, snapshot, cameraError, stop } = usePerception();
   const showPreview = !BIG_CAMERA.some((m) => pathname.endsWith("/" + m));
   const on = state === "on";
   const signals = [
@@ -27,19 +27,26 @@ export function CameraDock() {
       {showPreview && <CameraView compact className="mb-3" />}
       <div className="flex items-center justify-between">
         <StatusPill tone={on ? "good" : state === "error" ? "alert" : "neutral"} pulse={on}>
-          {on ? "Sensing live" : state === "starting" ? "Starting" : "Camera off"}
+          {on ? "Sensing live" : state === "starting" ? "Starting" : state === "error" ? "Camera problem" : "Camera off"}
         </StatusPill>
         {on && (
-          <button onClick={stop} className="text-sm font-medium text-muted hover:text-ink">
+          <button onClick={stop} className="min-h-6 text-sm font-medium text-muted hover:text-ink">
             Stop
           </button>
         )}
       </div>
+      {/* A reason the patient can act on. It stays here even while the camera
+          is running, which is the case when only the camera switch failed. */}
+      {cameraError && (
+        <p role="status" className="mt-2 text-xs leading-snug text-danger">
+          {cameraError}
+        </p>
+      )}
       {on && (
         <ul className="mt-3 grid grid-cols-2 gap-1.5" aria-label="Signals being tracked">
           {signals.map((s) => (
-            <li key={s.label} className={cn("flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs", s.ok ? "bg-white text-ink" : "text-muted")}>
-              <span className={cn("size-1.5 rounded-full", s.ok ? "bg-emerald-500" : "bg-line")} />
+            <li key={s.label} className={cn("flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs", s.ok ? "bg-surface text-ink" : "text-muted")}>
+              <span className={cn("size-1.5 rounded-full", s.ok ? "bg-good-strong" : "bg-line")} />
               {s.label}
             </li>
           ))}

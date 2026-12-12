@@ -4,16 +4,15 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useRequests } from "@/features/requests/RequestProvider";
 import { speak } from "@/features/speech/speak";
 import { cn } from "@/lib/cn";
-import { LongBlink, tileBefore } from "./cursor-logic.js";
 import { pilotLog } from "@/features/pilot/log";
-import { BOARDS, CONFIRM_TILES, DwellSelector, HALF_STEPS, TileTracker, isGroup, predictGaze, smoothPoint, stepAt, wordsIn } from "./gaze";
+import { activeDialog } from "@/lib/dialog";
+import { tileBefore } from "./cursor-logic.js";
+import { BOARDS, CONFIRM_TILES, DwellSelector, HALF_STEPS, TileTracker, inside, isGroup, measureRects, pathAt, steadyRadius, wordsIn } from "./gaze";
+import type { BoardSize, GazeModel, Group, Rect, Step } from "./gaze";
+import { GazeSession } from "./gaze-session";
 import { applyAct, spellTree, tidy } from "./speller.js";
-import type { BoardSize, GazeModel, Group, Step } from "./gaze";
 import type { Feed } from "./Calibration";
 
-type Rect = { id: string; x: number; y: number; w: number; h: number };
-/** Eyes lost for longer than this (not a blink) clear the fill. */
-const LOSS_MS = 600;
 /** Below this many face results per second, say so on the board. */
 const SLOW_FPS = 5;
 /** A slow blink that starts this soon after the scanning light moves could be meant for either tile. */
@@ -75,20 +74,9 @@ export function Board({
   const sentText = useRef<string | null>(null);
   // Groups to open in steps: the halves of the word board, or the letter groups when typing.
   const tree: Group | null = useMemo(() => (spell ? (spellTree(scan ? 9 : size, text) as Group) : steps ? HALF_STEPS : null), [spell, scan, size, text, steps]);
-  const tiles: Step[] = useMemo(() => (confirming ? CONFIRM_TILES : tree ? stepAt(path, tree).options : board.tiles), [confirming, tree, path, board]);
+  const tiles: Step[] = useMemo(() => (confirming ? CONFIRM_TILES : tree ? pathAt(path, tree).node.options : board.tiles), [confirming, tree, path, board]);
   const cols = confirming || steps ? 2 : spell ? 3 : board.cols;
-  const crumbs = useMemo(() => {
-    const out: string[] = [];
-    if (!tree) return out;
-    let node: Group = tree;
-    for (const id of path) {
-      const next = node.options.find((o) => o.id === id);
-      if (!next || !isGroup(next)) break;
-      out.push(next.label);
-      node = next;
-    }
-    return out;
-  }, [path, tree]);
+  const crumbs = useMemo(() => (tree ? pathAt(path, tree).labels : []), [path, tree]);
   const grid = useRef<HTMLDivElement>(null);
   const root = useRef<HTMLDivElement>(null);
   const dot = useRef<HTMLDivElement>(null);
@@ -98,10 +86,10 @@ export function Board({
   const dwell = useMemo(() => new DwellSelector({ dwellMs, maxGapMs: 900 }), [dwellMs]);
   // Each tile stays lit a little longer than the selection time, enough to see it and blink slowly.
   const stepMs = dwellMs + 600;
-  const smooth = useRef<{ x: number; y: number; t: number } | null>(null);
-  // One blink detector for the whole board: it learns what this person's open eyes look like, and a
+  // One gaze session for the whole board: it learns what this person's open eyes look like, and a
   // new layout must not make it start learning again (a closure in that moment would count as open).
-  const blinkRef = useRef<LongBlink | null>(null);
+  const sessionRef = useRef<GazeSession | null>(null);
+  const session = (sessionRef.current ??= new GazeSession());
   const [status, setStatus] = useState("");
   const [lit, setLit] = useState(-1);
   const [said, setSaid] = useState<string[]>([]);
@@ -158,11 +146,7 @@ export function Board({
   // Tile positions as fractions of the screen, the same frame the calibration used.
   useLayoutEffect(() => {
     const measure = () => {
-      const W = innerWidth, H = innerHeight;
-      rects.current = [...nodes.current.entries()].map(([id, el]) => {
-        const r = el.getBoundingClientRect();
-        return { id, x: r.left / W, y: r.top / H, w: r.width / W, h: r.height / H };
-      });
+      rects.current = measureRects(nodes.current);
     };
     measure();
     addEventListener("resize", measure);
@@ -175,14 +159,11 @@ export function Board({
     // A new layout appears under a still gaze (after "Water" the left half is "No"). The tile under
     // where the eyes were when it changed is ignored until they move off it, so nothing is chosen
     // without a deliberate look. (Tile positions are already measured: layout effects run first.)
-    const was = smooth.current;
-    dwell.hold(was ? (rects.current.find((r) => was.x >= r.x && was.x <= r.x + r.w && was.y >= r.y && was.y <= r.y + r.h)?.id ?? null) : null);
-    let lostSince: number | null = null;
+    const was = session.history.at(-1) ?? null;
+    dwell.hold(was ? (rects.current.find((r) => inside(was, r))?.id ?? null) : null);
+    session.reset();
     let lastT: number | null = null;
-    const blink = (blinkRef.current ??= new LongBlink());
-    // Where the eyes were, moment by moment, so a slow blink chooses the tile they had settled on.
-    const trail: { t: number; x: number; y: number }[] = [];
-    const steady = Math.min(0.14, Math.max(0.06, (model?.validation?.p90Error ?? 0.1) * 0.8));
+    const steady = steadyRadius(model?.validation?.p90Error ?? 0.1);
     let rate = 0;
     // A short message that outlasts the per-frame status for a few seconds.
     let hint: { text: string; until: number } | null = null;
@@ -197,17 +178,6 @@ export function Board({
 
     const paint = (id: string | null, progress: number) => {
       for (const [key, el] of nodes.current) el.style.setProperty("--dwell", key === id ? String(progress) : "0");
-    };
-    const lose = (t: number, reason: string) => {
-      // A blink or a frame or two without irises pauses the fill; only a longer loss clears it.
-      lostSince ??= t;
-      if (t - lostSince < LOSS_MS || blink.closing) return;
-      dwell.update(null, t, false);
-      tracker.reset();
-      smooth.current = null;
-      paint(null, 0);
-      if (dot.current) dot.current.style.opacity = "0";
-      setStatus(reason);
     };
     const pick = (id: string, via: "blink" | "dwell" | "scan") => {
       if (root.current) root.current.dataset.chosenBy = via;
@@ -229,14 +199,14 @@ export function Board({
           const dt = now - lastTick;
           lastTick = now;
           const cur = lights[lights.length - 1];
-          const asking = !!document.querySelector("dialog[open]");
+          const asking = !!activeDialog(now);
           const away = now - seenAt > NO_FACE_MS;
           setStatus(asking ? "Answer the question on screen first." : away ? NO_FACE : hint && now < hint.until ? hint.text : "");
           if (now < cur.at) return setLit(-1);
           setLit(cur.i);
           // The light waits while the eyes are closing (it may be a choice), while the face is away
           // and while another question is open.
-          if (blink.closing || away || asking) {
+          if (session.closing || away || asking) {
             paused += dt;
             return;
           }
@@ -251,11 +221,13 @@ export function Board({
       if (lastT !== null && t > lastT) rate = rate ? rate * 0.9 + (1000 / (t - lastT)) * 0.1 : 1000 / (t - lastT);
       lastT = t;
       if (open !== null) seenAt = t;
-      if (document.querySelector("dialog[open]")) {
+      if (activeDialog()) {
         if (!scan) setStatus("Answer the question on screen first.");
         return;
       }
-      const b = blink.update(open, t);
+      // Scanning needs no gaze, so the session only looks for blinks there.
+      const step = session.step({ features: f, t, open }, scan ? null : model);
+      const b = step.blink;
       if (scan) {
         // Closing the eyes for about two seconds goes back out of a group of letters.
         if (b?.kind === "long" && spell) return back();
@@ -267,26 +239,30 @@ export function Board({
         return;
       }
       if (b?.kind === "click") {
-        const id = tileBefore(trail, rects.current, b.closedAt, { radius: steady });
+        const id = tileBefore(session.history, rects.current, b.closedAt, { radius: steady });
         if (id) return pick(id, "blink");
         hint = { text: "Your eyes were still moving. Rest them on a tile for a moment, then blink slowly.", until: t + 3000 };
       }
       // Closing the eyes for about two seconds goes back a step.
       if (b?.kind === "long" && (steps || spell)) back();
       if (!model) return;
-      if (!f.valid) return lose(t, f.reason);
-      const p = predictGaze(model, f.values, { requireValidation: false }) as { valid: boolean; x?: number; y?: number; reason?: string };
-      if (!p.valid || p.x === undefined || p.y === undefined) return lose(t, p.reason ?? "");
-      lostSince = null;
-      const s = (smooth.current = smoothPoint(smooth.current, { x: p.x, y: p.y }, t));
+      if (!step.point) {
+        // A blink or a frame or two without irises pauses the fill; a longer loss clears it.
+        if (!step.lost) return;
+        dwell.update(null, t, false);
+        tracker.reset();
+        paint(null, 0);
+        if (dot.current) dot.current.style.opacity = "0";
+        setStatus(step.reason);
+        return;
+      }
+      const s = step.point;
       if (dot.current) {
         dot.current.style.opacity = "1";
         dot.current.style.transform = `translate(${s.x * innerWidth}px, ${s.y * innerHeight}px)`;
       }
       setStatus(hint && t < hint.until ? hint.text : rate && rate < SLOW_FPS ? `Tracking is slow on this device (${Math.round(rate)} per second), so hold your gaze a little longer. Closing other apps helps.` : "");
       const over = tracker.update(s, rects.current, t);
-      trail.push(s);
-      while (trail.length && trail[0].t < t - 2500) trail.shift();
       const chosen = dwell.update(over, t, true);
       paint((dwell.target as string | null) ?? null, dwell.progress ?? 0);
       if (chosen) pick(chosen as string, "dwell");
@@ -295,7 +271,7 @@ export function Board({
       feed(null);
       if (timer) clearInterval(timer);
     };
-  }, [feed, model, dwell, tiles, scan, steps, spell, stepMs, back]);
+  }, [feed, model, dwell, tiles, scan, steps, spell, stepMs, back, session]);
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => e.key === "Escape" && onExit();
@@ -344,28 +320,28 @@ export function Board({
           {note}
         </p>
         {tree && !confirming && path.length > 0 && (
-          <button onClick={back} className="shrink-0 rounded-full px-4 py-2 font-medium text-ink ring-1 ring-line hover:bg-white" data-testid="board-back">
+          <button onClick={back} className="shrink-0 rounded-full px-4 py-2 font-medium text-ink ring-1 ring-line hover:bg-surface" data-testid="board-back">
             Back
           </button>
         )}
-        <button onClick={onExit} className="shrink-0 rounded-full px-4 py-2 font-medium text-muted ring-1 ring-line hover:bg-white">
+        <button onClick={onExit} className="shrink-0 rounded-full px-4 py-2 font-medium text-muted ring-1 ring-line hover:bg-surface">
           Close
         </button>
       </div>
       {status && (
-        <p className="px-4 pt-1 text-sm text-amber-800" data-testid="board-status">
+        <p className="px-4 pt-1 text-sm text-warn" data-testid="board-status">
           {status}
         </p>
       )}
       {spell && (
-        <div className="mx-[3vmin] mt-2 flex min-h-[11vh] items-center rounded-3xl bg-white px-[3vmin] py-2 ring-1 ring-line" aria-live="polite" aria-label="Your message">
+        <div className="mx-[3vmin] mt-2 flex min-h-[11vh] items-center rounded-3xl bg-surface px-[3vmin] py-2 ring-1 ring-line" aria-live="polite" aria-label="Your message">
           <p className="min-w-0 text-[clamp(1.5rem,5.5vmin,3.5rem)] leading-tight font-semibold break-words text-ink" data-testid="spell-text" data-text={text}>
             {text ? text.toUpperCase() : <span className="font-normal text-muted">Your message appears here</span>}
             <span aria-hidden="true" className="ml-1 inline-block h-[0.9em] w-[0.08em] animate-pulse bg-brand align-[-0.1em]" />
           </p>
         </div>
       )}
-      <div ref={grid} className="grid flex-1 gap-[3vmin] p-[3vmin]" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
+      <div ref={grid} className="grid grid-cols-1 flex-1 gap-[3vmin] p-[3vmin]" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
         {tiles.map((t, i) => {
           const yes = t.id === "confirm-yes";
           const on = scan && i === lit;
@@ -386,13 +362,13 @@ export function Board({
               onClick={() => choose(t)}
               className={cn(
                 "relative grid place-items-center overflow-hidden rounded-3xl text-center transition-[box-shadow,opacity] duration-150",
-                yes ? "bg-brand text-white" : "bg-white text-ink",
+                yes ? "bg-brand text-on-brand" : "bg-surface text-ink",
                 on ? (yes ? "ring-[6px] ring-ink" : "ring-[6px] ring-brand") : yes ? "ring-1 ring-brand" : "ring-1 ring-line",
                 scan && !on && "opacity-55",
               )}
               style={{ ["--dwell" as string]: "0" }}
             >
-              <span aria-hidden="true" className={cn("absolute inset-x-0 bottom-0 origin-bottom transition-transform duration-100", yes ? "bg-white/30" : "bg-brand/20")} style={{ height: "100%", transform: "scaleY(var(--dwell))" }} />
+              <span aria-hidden="true" className={cn("absolute inset-x-0 bottom-0 origin-bottom transition-transform duration-100", yes ? "bg-surface/30" : "bg-brand/20")} style={{ height: "100%", transform: "scaleY(var(--dwell))" }} />
               <span className="relative px-[2vmin]">
                 <span className={cn("block leading-tight font-semibold", letter ? "text-[clamp(2.5rem,10vmin,6rem)]" : "text-[clamp(1.5rem,5vmin,3.5rem)]")}>{t.label}</span>
                 {t.bn && <span className={cn("mt-1 block text-[clamp(1rem,3vmin,1.75rem)]", yes ? "text-white/80" : "text-muted")}>{t.bn}</span>}
@@ -403,7 +379,7 @@ export function Board({
         })}
       </div>
       {showDot && !scan && (
-        <div ref={dot} data-testid="gaze-dot" aria-hidden="true" className="pointer-events-none fixed top-0 left-0 z-[61] -mt-4 -ml-4 size-8 rounded-full border-4 border-brand/70 bg-brand/15 opacity-0 ring-2 ring-white transition-opacity" />
+        <div ref={dot} data-testid="gaze-dot" aria-hidden="true" className="pointer-events-none fixed top-0 left-0 z-[61] -mt-4 -ml-4 size-8 rounded-full border-4 border-brand/70 bg-brand/15 opacity-0 ring-2 ring-surface transition-opacity" />
       )}
     </div>
   );

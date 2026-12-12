@@ -28,8 +28,8 @@ export function Modules() {
       <Container width="text" className="mt-20 sm:mt-28">
         <ol className="divide-y divide-line">
           {modules.map((m, i) => (
-            <Reveal as="li" key={m.key} className="grid gap-4 py-8 sm:grid-cols-[48px_1fr] sm:gap-6">
-                <span className="grid size-12 place-items-center rounded-2xl bg-white text-brand shadow-card">
+            <Reveal as="li" key={m.key} className="grid grid-cols-1 gap-4 py-8 sm:grid-cols-[48px_minmax(0,1fr)] sm:gap-6">
+                <span className="grid size-12 place-items-center rounded-2xl bg-surface text-brand shadow-card">
                   <ModuleIcon module={m.key} size={22} />
                 </span>
                 <div>
@@ -38,7 +38,7 @@ export function Modules() {
                   </p>
                   <h3 className="mt-1 text-2xl leading-[1.25] font-medium text-ink">{m.title}</h3>
                   <p className="mt-2 text-lg leading-7 text-muted">{m.text}</p>
-                  <a href={`/dashboard/patient/${m.key}`} className="mt-3 inline-block text-sm font-medium text-brand hover:underline">
+                  <a href={`/dashboard/patient/${m.key}`} className="mt-3 inline-block py-0.5 text-sm font-medium text-brand hover:underline">
                     Explore {m.name} →
                   </a>
                 </div>

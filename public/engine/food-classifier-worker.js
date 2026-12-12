@@ -28,12 +28,13 @@ async function init(base) {
   // A classic worker (the MediaPipe bundle needs one), so onnxruntime-web comes in by dynamic import.
   ort = await import(new URL("./ort.wasm.min.mjs", self.location.href).href);
   ort.env.wasm.numThreads = 1;
-  // The WASM runtime is served from this site (public/engine/ort/, same files as
-  // onnxruntime-web 1.22.0 on jsDelivr), so the food model works where that CDN is slow or blocked
-  // and the 11 MB runtime is cached for offline use with the model. jsDelivr stays as a fallback.
+  // The WASM runtime is served from this site (public/engine/ort-wasm-simd-threaded.*, the same
+  // files as onnxruntime-web 1.22.0 on jsDelivr, pinned in public/engine/manifest.json and shared
+  // with the food segmenter), so the food model works where that CDN is slow or blocked and the
+  // 11 MB runtime is cached for offline use with the model. jsDelivr stays as a fallback.
   const model = new URL("../models/asha-food-dinov2s-66-int8.onnx", base || self.location.href).href;
   const create = () => ort.InferenceSession.create(model, { executionProviders: ["wasm"], graphOptimizationLevel: "all" });
-  ort.env.wasm.wasmPaths = new URL("./ort/", self.location.href).href;
+  ort.env.wasm.wasmPaths = new URL("./", self.location.href).href;
   try {
     classifier = await create();
   } catch {

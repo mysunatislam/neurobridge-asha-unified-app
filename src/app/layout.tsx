@@ -1,15 +1,7 @@
 import type { Metadata } from "next";
-import localFont from "next/font/local";
 import "./globals.css";
 import { SiteAnalytics } from "@/components/SiteAnalytics";
-
-// Self-hosted Inter (variable, latin) — no build-time network fetch.
-const inter = localFont({
-  src: "./fonts/inter-latin.woff2",
-  weight: "100 900",
-  variable: "--font-inter",
-  display: "swap",
-});
+import "./asha-fonts.css";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://neurobridge-asha-live.vercel.app"),
@@ -24,7 +16,19 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" data-theme="light" className={inter.variable}>
+    <html lang="en" data-theme="light" suppressHydrationWarning>
+      <head>
+        {/*
+          The colour theme is a personal choice, so it is applied before the
+          first paint: a flash of the wrong theme is worse than a moment of
+          plain text. The same rule lives in the two legacy apps.
+        */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var t=localStorage.getItem("asha_theme");if(t!=="dark"&&t!=="light"){t=window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";}document.documentElement.dataset.theme=t;}catch(e){}})();`,
+          }}
+        />
+      </head>
       <body>
         {children}
         <SiteAnalytics />

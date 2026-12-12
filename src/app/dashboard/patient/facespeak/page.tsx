@@ -65,7 +65,7 @@ function AbnormalStretch({ a, on }: { a: Analysis | undefined; on: boolean }) {
             </span>
           </div>
           <div className="relative mt-1.5 h-2 overflow-hidden rounded-full bg-wash ring-1 ring-line/70">
-            <div className={`h-full rounded-full transition-[width] duration-150 ${over ? "bg-amber-500" : "bg-brand"}`} style={{ width: `${Math.min(1, dev / scale) * 100}%` }} />
+            <div className={`h-full rounded-full transition-[width] duration-150 ${over ? "bg-warn-strong" : "bg-brand"}`} style={{ width: `${Math.min(1, dev / scale) * 100}%` }} />
             <span aria-hidden="true" className="absolute inset-y-0 w-0.5 bg-ink/60" style={{ left: `${(limit / scale) * 100}%` }} />
           </div>
         </div>
@@ -77,7 +77,7 @@ function AbnormalStretch({ a, on }: { a: Analysis | undefined; on: boolean }) {
             </span>
           </div>
           <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-wash ring-1 ring-line/70">
-            <div className={`h-full rounded-full transition-[width] duration-300 ${lip?.latched ? "bg-amber-600" : "bg-brand"}`} style={{ width: `${(held / HOLD_SECONDS) * 100}%` }} />
+            <div className={`h-full rounded-full transition-[width] duration-300 ${lip?.latched ? "bg-warn-strong" : "bg-brand"}`} style={{ width: `${(held / HOLD_SECONDS) * 100}%` }} />
           </div>
         </div>
         <p className="text-sm text-muted" role="status" data-testid="stretch-status">
@@ -120,14 +120,14 @@ export default function FaceSpeakPage() {
             </Button>
             <Link
               href="/dashboard/patient/calibration"
-              className="inline-flex h-9 items-center rounded-full bg-brand px-3 text-sm font-medium text-white hover:bg-brand-hover"
+              className="inline-flex h-9 items-center rounded-full bg-brand px-3 text-sm font-medium text-on-brand hover:bg-brand-hover"
             >
               {trained ? "Recalibrate" : "Calibrate"}
             </Link>
           </>
         }
       />
-      <div className="grid gap-6 xl:grid-cols-[1.3fr_1fr]">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1.3fr_minmax(0,1fr)]">
         <div className="space-y-4">
           <CameraView />
           <div className="flex flex-wrap gap-2">
@@ -204,7 +204,7 @@ export default function FaceSpeakPage() {
         </div>
       </div>
 
-      <div className="mt-6 grid gap-6 md:grid-cols-2">
+      <div className="mt-6 grid grid-cols-1 gap-6 md:grid-cols-2">
         <Panel title="Eye openness" description="Dips are blinks">
           <Sparkline values={ear} />
         </Panel>

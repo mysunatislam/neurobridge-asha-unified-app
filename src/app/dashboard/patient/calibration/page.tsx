@@ -32,7 +32,7 @@ export default function CalibrationPage() {
   return (
     <>
       <PageHeader title="Calibration" description="Asha learns your own movements from real samples. Only movements you complete are turned on." />
-      <div className="grid gap-6 xl:grid-cols-[1.3fr_1fr]">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1.3fr_minmax(0,1fr)]">
         <div className="space-y-4">
           <CameraView />
           {view ? (
@@ -64,7 +64,7 @@ export default function CalibrationPage() {
               <Button className="mt-4" onClick={() => profile && void begin(profile.assessment)} disabled={!profile}>
                 {trained ? "Calibrate again" : "Start calibration"}
               </Button>
-              {finished && <p className="mt-3 text-sm text-emerald-700">Saved. {finished.length} signals turned on.</p>}
+              {finished && <p className="mt-3 text-sm text-good">Saved. {finished.length} signals turned on.</p>}
             </Panel>
           )}
         </div>
@@ -86,7 +86,7 @@ export default function CalibrationPage() {
             <p className="text-sm text-muted">No signals yet. Until you calibrate, use the buttons on screen.</p>
           )}
           {trained && (
-            <button onClick={() => saveCalibration(id, null)} className="mt-5 text-sm font-medium text-muted hover:text-red-600">
+            <button onClick={() => saveCalibration(id, null)} className="mt-5 text-sm font-medium text-muted hover:text-danger">
               Clear calibration
             </button>
           )}

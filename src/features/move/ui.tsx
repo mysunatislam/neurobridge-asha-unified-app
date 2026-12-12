@@ -57,21 +57,31 @@ export function useNow(ms = 1000) {
 }
 
 /** Urgent guidance card. Shown for emergency stops; it has no "continue exercising" action. */
-export function UrgentCard({ reasons = [], kind = "emergency" }: { reasons?: string[]; kind?: "emergency" | "rest" }) {
+export function UrgentCard({
+  reasons = [],
+  kind = "emergency",
+  headingLevel = 2,
+}: {
+  reasons?: string[];
+  kind?: "emergency" | "rest";
+  /** 1 when the card is the whole page, so it is the page's heading. */
+  headingLevel?: 1 | 2;
+}) {
   const lang = useMove((s) => s.language);
   const lines = kind === "emergency" ? urgentGuidance(lang, "BD", reasons) : restGuidance(lang, "BD");
+  const Heading = `h${headingLevel}` as "h1" | "h2";
   return (
-    <section role="alert" aria-live="assertive" className={cn("rounded-2xl p-5 ring-1", kind === "emergency" ? "bg-red-50 ring-red-200" : "bg-amber-50 ring-amber-200")}>
-      <h2 className={cn("text-lg font-semibold", kind === "emergency" ? "text-red-800" : "text-amber-900")}>
+    <section role="alert" aria-live="assertive" className={cn("rounded-2xl p-5 ring-1", kind === "emergency" ? "bg-danger-soft ring-danger-line" : "bg-warn-soft ring-warn-line")}>
+      <Heading className={cn("text-lg font-semibold", kind === "emergency" ? "text-danger" : "text-warn")}>
         {kind === "emergency" ? tx(lang, "Stop. Get urgent help now.", "থামুন। এখনই জরুরি সহায়তা নিন।") : tx(lang, "Stop and rest.", "থামুন এবং বিশ্রাম নিন।")}
-      </h2>
-      <ul className={cn("mt-2 list-disc space-y-1 pl-5", kind === "emergency" ? "text-red-900" : "text-amber-900")}>
+      </Heading>
+      <ul className={cn("mt-2 list-disc space-y-1 pl-5", kind === "emergency" ? "text-danger" : "text-warn")}>
         {lines.map((l: string) => (
           <li key={l}>{l}</li>
         ))}
       </ul>
       {kind === "emergency" && (
-        <a href="tel:999" className="mt-4 inline-flex h-12 items-center rounded-full bg-red-600 px-6 text-base font-semibold text-white hover:bg-red-700">
+        <a href="tel:999" className="mt-4 inline-flex h-12 items-center rounded-full bg-danger-strong px-6 text-base font-semibold text-on-danger hover:bg-danger-strong">
           {tx(lang, "Call 999", "৯৯৯ নম্বরে কল করুন")}
         </a>
       )}
@@ -124,7 +134,7 @@ export function Choice({ selected, onClick, children, className }: { selected?: 
       type="button"
       aria-pressed={selected}
       onClick={onClick}
-      className={cn("min-h-12 rounded-2xl p-4 text-left ring-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand", selected ? "bg-brand-soft ring-brand" : "bg-white ring-line hover:bg-wash", className)}
+      className={cn("min-h-12 rounded-2xl p-4 text-left ring-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand", selected ? "bg-brand-soft ring-brand" : "bg-surface ring-line hover:bg-wash", className)}
     >
       {children}
     </button>

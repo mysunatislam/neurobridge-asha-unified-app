@@ -21,6 +21,8 @@
       sizes="48x48"
       href="./assets/brand/asha-favicon-48.png"
     />
+    <link rel="stylesheet" href="./app/asha-tokens.css" />
+    <link rel="stylesheet" href="./app/asha-fonts.css" />
     <link rel="stylesheet" href="./app/style.css" />
     <link rel="stylesheet" href="./app/vitals-studio.css" />
     <link rel="stylesheet" href="./app/blue-theme.css" />
@@ -585,7 +587,7 @@
             </nav>
             <aside class="camera-panel card">
               <div class="section-heading">
-                <h3>Shared camera</h3>
+                <h2>Shared camera</h2>
                 <span id="fpsBadge" class="pill">Paused</span>
               </div>
               <div class="camera-viewport">
@@ -739,9 +741,9 @@
           <label class="field"
             >Conversation language<select id="ashaLanguage">
               <option value="auto">Auto · follow my message</option>
-              <option value="bn">বাংলা · Bangla</option>
+              <option value="bn" lang="bn">বাংলা · Bangla</option>
               <option value="en">English</option>
-              <option value="mixed">বাংলা + English</option>
+              <option value="mixed" lang="bn">বাংলা + English</option>
             </select></label
           >
           <p class="small muted">

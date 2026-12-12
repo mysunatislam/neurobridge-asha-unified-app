@@ -13,7 +13,7 @@ import type { Settings } from "@/features/session/types";
 import { usePatientProfile } from "@/features/session/usePatientProfile";
 import { speak } from "@/features/speech/speak";
 
-const field = "mt-1 block h-11 w-full rounded-xl border border-line bg-white px-3";
+const field = "mt-1 block h-11 w-full rounded-xl border border-line bg-surface px-3";
 
 export default function PatientSettings() {
   const settings = useSession((s) => s.settings);
@@ -33,7 +33,7 @@ export default function PatientSettings() {
   return (
     <>
       <PageHeader title="Settings" />
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Panel title="Asha’s voice">
           <label className="text-sm font-medium text-ink">
             Voice
@@ -48,7 +48,7 @@ export default function PatientSettings() {
           </label>
           <label className="mt-4 block text-sm font-medium text-ink">
             Speaking speed <span className="font-normal text-muted">{settings.rate.toFixed(2)}×</span>
-            <input type="range" min={0.65} max={1.3} step={0.05} value={settings.rate} onChange={(e) => set({ rate: Number(e.target.value) })} className="mt-2 w-full accent-brand" />
+            <input type="range" min={0.65} max={1.3} step={0.05} value={settings.rate} onChange={(e) => set({ rate: Number(e.target.value) })} className="mt-2 h-6 w-full accent-brand" />
           </label>
           <Button variant="secondary" size="sm" className="mt-3" onClick={() => speak("Hello, I’m Asha. I’m here with you.")}>
             Test voice

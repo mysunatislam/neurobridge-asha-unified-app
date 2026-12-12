@@ -4,6 +4,7 @@ import { z } from "zod";
 import { createHybridRetriever } from "../lib/hybrid-retrieval.js";
 import { guides } from "../lib/knowledge.js";
 import { authenticate, events, path, store } from "../lib/common.js";
+import { readReceipt, writeReceipt } from "../lib/receipts.js";
 import { MAIRA_ROUTES } from "../lib/maira-provider.js";
 import { OLLAMA_MODELS } from "../lib/ollama-provider.js";
 import { okfDocuments } from "../../../okf/generated.js";
@@ -281,7 +282,7 @@ function caregiverServer(request) {
       if (!(await caregiver(id))) return denied();
       const recent = (await events(id)).slice(0, limit);
       const receipts = await Promise.all(
-        recent.map((e) => store.read(path(id, "receipts/" + e.id))),
+        recent.map((e) => readReceipt(id, e.id)),
       );
       return result({
         requests: recent.map((e, i) => ({
@@ -312,13 +313,8 @@ function caregiverServer(request) {
       if (!(await caregiver(id))) return denied();
       if (!(await store.read(path(id, "events/" + rid))))
         return refusal("Request not found.");
-      const prev = await store.read(path(id, "receipts/" + rid));
-      const now = new Date().toISOString();
-      const receipt = {
-        receivedAt: prev?.receivedAt || now,
-        acknowledgedAt: now,
-      };
-      await store.write(path(id, "receipts/" + rid), receipt, true);
+      // The same write the caregiver dashboard makes, so neither overwrites the other.
+      const receipt = await writeReceipt(id, "ack", rid);
       return result({ requestId: rid, receipt });
     },
   );

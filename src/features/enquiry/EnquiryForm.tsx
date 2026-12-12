@@ -6,7 +6,7 @@ import { buildEnquiryDraft, INTERESTS } from "./enquiry.js";
 import { INTEREST_EVENT } from "./interest";
 
 const field =
-  "mt-2 block w-full rounded-xl border border-line bg-white px-4 py-3 text-base text-ink placeholder:text-muted/70 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20";
+  "mt-2 block w-full rounded-xl border border-line bg-surface px-4 py-3 text-base text-ink placeholder:text-muted/70 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20";
 
 type Draft = { emailUrl: string; whatsappUrl: string };
 
@@ -48,7 +48,7 @@ export function EnquiryForm() {
 
   return (
     <form
-      className="rounded-[28px] bg-white p-6 ring-1 ring-line sm:p-8"
+      className="rounded-[28px] bg-surface p-6 ring-1 ring-line sm:p-8"
       noValidate
       onSubmit={(e) => {
         e.preventDefault();
@@ -58,7 +58,7 @@ export function EnquiryForm() {
       onChange={() => draft && setDraft(null)}
     >
       <h3 className="text-2xl font-medium text-ink">How can we help?</h3>
-      <div className="mt-6 grid gap-5 sm:grid-cols-2">
+      <div className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2">
         <label className="text-sm font-medium text-ink">
           Your name
           <input name="name" required maxLength={100} autoComplete="name" className={field} />
@@ -86,8 +86,10 @@ export function EnquiryForm() {
           <textarea name="message" required rows={4} maxLength={1000} className={field} />
         </label>
       </div>
-      <label className="mt-5 flex items-start gap-3 text-sm text-ink">
-        <input name="consent" type="checkbox" className="mt-0.5 size-4 accent-brand" />
+      {/* Clicking the words toggles the box, so the row is the target: it
+          must be at least 24px tall for a finger to reach it. */}
+      <label className="mt-5 flex min-h-6 items-center gap-3 text-sm text-ink">
+        <input name="consent" type="checkbox" className="size-5 accent-brand" />
         I agree to be contacted about this enquiry.
       </label>
       {error && (

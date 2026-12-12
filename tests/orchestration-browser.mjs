@@ -6,7 +6,10 @@ const require = createRequire(import.meta.url);
 const {
   chromium,
 } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
-const base = process.env.ASHA_TEST_BASE || "http://127.0.0.1:4180/";
+// The base is joined with a path, so it has to end in a slash whatever the
+// operator wrote in the environment variable.
+const base =
+  (process.env.ASHA_TEST_BASE || "http://127.0.0.1:4180").replace(/\/+$/, "") + "/";
 const patientId = "0123456789abcdef01234567";
 const profile = {
   patientId,
@@ -117,7 +120,10 @@ try {
     0,
   );
 
-  await page.locator("#settingsButton").click();
+  // The settings entry point is the header button labelled "Open Settings". The
+  // old #settingsButton no longer exists, so the test could not reach the
+  // screen it was written for.
+  await page.locator("#landingMenuToggle").click();
   await page.locator("#ashaLanguage").selectOption("mixed");
   await page.locator("#cloudConsent").check();
   await page.locator("#settingsBack").click();

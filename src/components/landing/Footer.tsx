@@ -1,14 +1,14 @@
-import Image from "next/image";
 import { Container } from "@/components/ui/Container";
+import { Wordmark } from "@/components/ui/Wordmark";
 import { footer } from "@/content/landing";
 
 export function Footer() {
   return (
     <footer className="bg-wash pt-16 pb-10">
       <Container width="wide">
-        <div className="grid gap-10 sm:grid-cols-2 md:grid-cols-[1.5fr_repeat(4,1fr)]">
+        <div className="grid grid-cols-1 gap-10 sm:grid-cols-2 md:grid-cols-[1.5fr_repeat(4,minmax(0,1fr))]">
           <div>
-            <Image src="/assets/brand/asha-wordmark-light.png" style={{ width: "auto" }} alt="Asha" width={156} height={26} className="h-[26px] w-auto" />
+            <Wordmark height={26} />
             <p className="mt-4 max-w-xs text-muted">{footer.tagline}</p>
           </div>
           {footer.groups.map((g) => (
@@ -19,7 +19,7 @@ export function Footer() {
                   <li key={l.label}>
                     <a
                       href={l.href}
-                      className="text-muted hover:text-ink"
+                      className="inline-block py-1 text-muted hover:text-ink"
                       {...(l.href.startsWith("http") ? { target: "_blank", rel: "noopener noreferrer" } : {})}
                     >
                       {l.label}

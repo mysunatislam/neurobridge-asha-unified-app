@@ -1,6 +1,7 @@
 import webpush from "web-push";
 import { store, path } from "../lib/common.js";
 import { verifyCallback } from "../lib/workflow.js";
+import { readReceipt } from "../lib/receipts.js";
 
 const ESCALATE_KINDS = [
   "water",
@@ -31,9 +32,9 @@ export default async function handler(req, res) {
     const event = await store.read(path(b.patientId, "events/" + b.requestId));
     if (!event || !ESCALATE_KINDS.includes(event.kind))
       return res.status(404).json({ error: "Request not found" });
-    const receipt = await store.read(
-      path(b.patientId, "receipts/" + b.requestId),
-    );
+    // The receipt and the caregiver's acknowledgement are stored apart
+    // (src/server/lib/receipts.js); both count.
+    const receipt = await readReceipt(b.patientId, b.requestId);
     const status = {
       patientId: b.patientId,
       requestId: b.requestId,

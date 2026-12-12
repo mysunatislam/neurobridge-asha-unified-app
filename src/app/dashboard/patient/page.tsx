@@ -18,7 +18,7 @@ function AreaCard({ area, suggested }: { area: Area; suggested: boolean }) {
     <li>
       <Link
         href={area.href}
-        className="group flex h-full items-start gap-4 rounded-2xl bg-white p-5 ring-1 ring-line transition hover:ring-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-none"
+        className="group flex h-full items-start gap-4 rounded-2xl bg-surface p-5 ring-1 ring-line transition hover:ring-brand focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-none"
       >
         <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand">
           <Icon size={22} />
@@ -61,7 +61,7 @@ export default function PatientHome() {
 
       {last && (
         <Link href={last.href} className="group mb-8 flex items-center gap-4 rounded-2xl bg-brand-soft p-4 ring-1 ring-brand-mint transition hover:ring-brand" data-testid="home-continue">
-          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-white text-brand">
+          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-surface text-brand">
             <last.icon size={20} />
           </span>
           <span className="min-w-0 flex-1">
@@ -86,16 +86,16 @@ export default function PatientHome() {
           <h2 id="areas-title" className="text-base font-semibold text-ink">
             {home.recent.length ? "Your areas" : "What Asha can help with"}
           </h2>
-          <button type="button" onClick={() => setCustomising((v) => !v)} aria-expanded={customising} className="text-sm font-medium text-brand hover:underline">
+          <button type="button" onClick={() => setCustomising((v) => !v)} aria-expanded={customising} className="min-h-6 text-sm font-medium text-brand hover:underline">
             {customising ? "Done" : "Personalise"}
           </button>
         </div>
 
         {customising && (
-          <fieldset className="mb-4 rounded-2xl bg-white p-5 ring-1 ring-line">
+          <fieldset className="mb-4 rounded-2xl bg-surface p-5 ring-1 ring-line">
             <legend className="sr-only">Areas on your home</legend>
             <p className="mb-3 text-sm text-muted">Choose what appears on your home. Everything stays in the menu, and nothing is deleted.</p>
-            <ul className="grid gap-2 sm:grid-cols-2">
+            <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {[...shown, ...hidden].map((a) => (
                 <li key={a.id}>
                   <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl px-3 hover:bg-wash">
@@ -106,14 +106,14 @@ export default function PatientHome() {
               ))}
             </ul>
             {(home.recent.length > 0 || home.hidden.length > 0) && (
-              <button type="button" onClick={() => homeStore.reset()} className="mt-3 text-sm font-medium text-muted hover:text-ink">
+              <button type="button" onClick={() => homeStore.reset()} className="mt-3 min-h-6 text-sm font-medium text-muted hover:text-ink">
                 Reset order and choices
               </button>
             )}
           </fieldset>
         )}
 
-        <ul className="grid gap-3 md:grid-cols-2">
+        <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
           {shown.map((a) => (
             <AreaCard key={a.id} area={a} suggested={suggested.includes(a.id) && !home.recent.some((v) => v.area === a.id)} />
           ))}

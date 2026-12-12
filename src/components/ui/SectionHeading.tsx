@@ -20,14 +20,14 @@ export function SectionHeading({
 }) {
   const Tag = level === 1 ? "h1" : "h2";
   return (
-    <div className={cn(align === "center" ? "mx-auto text-center" : "text-left", "max-w-[664px]", className)}>
+    // The reading column is the Container's `text` width, so it is defined
+    // once. The heading itself may be wider than the column it sits in.
+    <div className={cn(align === "center" ? "mx-auto text-center" : "text-left", className)}>
       {eyebrow && <Eyebrow className="mb-5">{eyebrow}</Eyebrow>}
       <Tag
         className={cn(
-          "font-medium tracking-tight text-ink text-balance",
-          level === 1
-            ? "text-[40px] leading-[1.05] sm:text-[64px] sm:leading-[1]"
-            : "text-[34px] leading-[1.15] sm:text-[48px] sm:leading-[1.25]",
+          "font-display font-medium text-ink text-balance",
+          level === 1 ? "text-display-sm sm:text-display-lg" : "text-title-sm sm:text-title-lg",
         )}
       >
         {title}

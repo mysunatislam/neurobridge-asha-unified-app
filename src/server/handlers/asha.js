@@ -1,12 +1,6 @@
-import {
-  begin,
-  body,
-  authenticate,
-  store,
-  path,
-  authFail,
-} from "../lib/common.js";
+import { begin, body, authenticate, store, authFail } from "../lib/common.js";
 import { clean, hash } from "../lib/logic.js";
+import { claimUsage } from "../lib/usage.js";
 import { MairaProviderError } from "../lib/maira-provider.js";
 import { createLlmProvider } from "../lib/llm-provider.js";
 import { createAshaOrchestrator } from "../lib/asha-orchestrator.js";
@@ -42,13 +36,8 @@ const clientAddress = (req) =>
   String(req.headers["x-forwarded-for"] || req.socket?.remoteAddress || "")
     .split(",")[0]
     .trim() || "unknown";
-
-const quiet = (promise) => {
-  // Prevent an unhandled rejection if another step fails first; callers still
-  // await the original promise and receive its error.
-  promise.catch(() => {});
-  return promise;
-};
+const notConfigured = (res) =>
+  res.status(503).json({ error: "Asha cloud connection is not configured." });
 
 export default async function handler(req, res) {
   if (!begin(req, res)) return;
@@ -57,7 +46,7 @@ export default async function handler(req, res) {
   const started = Date.now();
   try {
     const b = body(req);
-    // Public local template: no account, provider discovery, usage read or cloud consent is needed.
+    // Public local template: no account, provider discovery, quota or cloud consent is needed.
     const urgent = urgentCompanionResponse(b.text, {
       language: b.language,
       mode: b.mode,
@@ -73,6 +62,7 @@ export default async function handler(req, res) {
         return res
           .status(400)
           .json({ error: "Cloud assistance needs your consent." });
+      if (!provider.configured()) return notConfigured(res);
       if (!guestAllowed(clientAddress(req)))
         return res
           .status(429)
@@ -93,35 +83,34 @@ export default async function handler(req, res) {
         .catch(() => {});
       // A daily, one-way pseudonym: the address itself is never sent or kept.
       patientId = "guest-" + hash(day + clientAddress(req)).slice(0, 20);
+      provider.warm();
     } else {
       const wellFormed = /^[a-f0-9]{24}$/.test(b.patientId || "");
-      const daily = wellFormed
-        ? path(b.patientId, "usage/" + new Date().toISOString().slice(0, 10))
-        : null;
-      // Independent setup runs together instead of back-to-back: Maira profile
-      // discovery (cached per instance), authentication and the usage read.
-      if (wellFormed) provider.warm();
-      const usageRead = daily ? quiet(store.read(daily)) : null;
       const auth = await authenticate(req, b.patientId);
       if (!auth) return authFail(res);
       if (b.consent !== true)
         return res
           .status(400)
           .json({ error: "Cloud assistance needs your consent." });
-      const usage = (await usageRead) || { count: 0, last: 0 };
-      if (usage.count >= 160 || Date.now() - usage.last < 1500)
-        return res
-          .status(429)
-          .json({ error: "Please wait a moment before asking again." });
-      await store.write(
-        daily,
-        { count: usage.count + 1, last: Date.now() },
-        true,
-      );
+      // Profile discovery is an outbound provider call, so it starts only
+      // after the request has been authenticated and the patient has agreed to
+      // cloud assistance.
+      if (wellFormed) provider.warm();
+      if (!provider.configured()) return notConfigured(res);
+      // The quota is claimed here, after the request has been authenticated
+      // and the person has agreed to cloud assistance, so an unconfigured
+      // provider does not spend anyone's daily allowance.
+      const claim = await claimUsage(b.patientId);
+      if (!claim.allowed)
+        return res.status(429).json({
+          error:
+            claim.reason === "daily"
+              ? "Daily cloud assistance limit reached. It resets tomorrow."
+              : "Please wait a moment before asking again.",
+        });
       profile = auth.profile;
       patientId = b.patientId;
     }
-    if (guest) provider.warm();
     const text = clean(b.text, 600);
     if (!text)
       return res.status(400).json({ error: "Say or type something first." });
@@ -140,6 +129,17 @@ export default async function handler(req, res) {
       confirmedMemories: Array.isArray(b.confirmedMemories)
         ? b.confirmedMemories.slice(-20)
         : [],
+      // The recogniser's other readings of the same words. They are evidence
+      // for what was heard, not meanings: they stay in their own field.
+      heardAlternatives: Array.isArray(b.heardAlternatives)
+        ? b.heardAlternatives
+            .slice(0, 2)
+            .map((item) => clean(item, 200))
+            .filter(Boolean)
+        : [],
+      // Aborted when the request is given up on, so the provider call does not
+      // outlive the person who asked for it.
+      signal: req.signal,
     });
     res.setHeader(
       "Server-Timing",

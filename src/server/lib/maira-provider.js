@@ -1,7 +1,13 @@
 const BASE = "https://api.recommender.gigalogy.com";
 const PROFILE_TTL_MS = 15 * 60 * 1000;
 const DISCOVERY_TIMEOUT_MS = 5000;
-const ASK_TIMEOUT_MS = 45000;
+// The provider's own budget has to be shorter than the request adapter's, or
+// the adapter gives up first and the upstream call keeps running with nobody
+// waiting for it. The adapter waits 30 s for a handler (52 s on /api/asha,
+// which tries a second route and then its guide); one provider call gives up
+// at 25 s, so the provider's own timeout is what the person hears — a clear
+// "the cloud is busy" rather than a bare server timeout.
+const PROVIDER_TIMEOUT_MS = 25000;
 const ROUTES = Object.freeze({
   conversation: {
     name: "ashagemini",
@@ -186,7 +192,7 @@ export function createMairaProvider({
     language = "auto",
     module = "companion",
     signal,
-    timeoutMs = ASK_TIMEOUT_MS,
+    timeoutMs = PROVIDER_TIMEOUT_MS,
   } = {}) {
     const started = now();
     if (signal?.aborted) throw cancelled();
@@ -259,7 +265,7 @@ export function createMairaProvider({
           },
         }),
       },
-      Math.max(1000, Math.min(ASK_TIMEOUT_MS, Number(timeoutMs) || ASK_TIMEOUT_MS)),
+      Math.max(1000, Math.min(PROVIDER_TIMEOUT_MS, Number(timeoutMs) || PROVIDER_TIMEOUT_MS)),
       signal,
     );
     const text = data?.detail?.response ?? data?.response ?? data?.answer;

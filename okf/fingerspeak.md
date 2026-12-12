@@ -9,10 +9,10 @@ verified: { by: process:okf-source-parity-test, at: 2026-09-30T12:00:31Z }
 verification_scope: Exact guide-text match only; not clinical validation.
 sources:
   - id: app-guide
-    resource: https://github.com/mysunatislam/neurobridge-asha-unified-app/blob/main/server/knowledge.js
+    resource: https://github.com/mysunatislam/neurobridge-asha-unified-app/blob/main/src/server/lib/knowledge.js
     title: Versioned Asha application guide
 ---
 
 # Guidance
 
-Both hands are tracked. Choose a familiar pose and its meaning, then hold, relax and repeat three times to learn. Show the saved pose to propose a request and repeat a mapped pose to confirm. No hand ability assessment blocks opening FingerSpeak. If no usable gesture is captured, suggest FaceSpeak or caregiver assistance without locking the hand interface.
+Both hands are tracked. Choose a familiar pose and its meaning, then hold, relax and repeat eight times to learn. Show the saved pose to propose a request and repeat a mapped pose to confirm. No hand ability assessment blocks opening FingerSpeak. If no usable gesture is captured, suggest FaceSpeak or caregiver assistance without locking the hand interface.

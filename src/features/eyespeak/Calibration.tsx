@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { CAPTURE, CHECK_CAPTURE, CHECK_TARGETS, boardFor, calibrationTargets, fitGazeModel, validateGazeModel } from "./gaze";
+import { CAPTURE, CHECK_CAPTURE, CHECK_TARGETS, boardFor, calibrationFrameIsOutlier, calibrationTargets, fitGazeModel, validateGazeModel } from "./gaze";
 import { pilotLog } from "@/features/pilot/log";
 import type { Features, GazeModel, Sample, Validation } from "./gaze";
 
@@ -12,13 +12,13 @@ export type CalibrationResult = { model: GazeModel; validation: Validation; chec
 type Step = { x: number; y: number; check: boolean };
 
 /**
- * Full screen, one dot at a time. "full" fits a new model from 9 dots and then measures it on 3
+ * Full screen, one dot at a time. "calibrate" fits a new model from 9 dots and then measures it on 3
  * different dots; "check" only measures an existing model. Nothing is guessed: a dot that gets too
  * few usable eye frames is repeated, and after two repeats the calibration stops and says why.
  */
-export function Calibration({ mode, model: existing, feed, onDone, onCancel }: { mode: "full" | "check"; model?: GazeModel | null; feed: Feed; onDone: (r: CalibrationResult) => void; onCancel: (reason?: string) => void }) {
+export function Calibration({ mode, model: existing, feed, onDone, onCancel }: { mode: "calibrate" | "check"; model?: GazeModel | null; feed: Feed; onDone: (r: CalibrationResult) => void; onCancel: (reason?: string) => void }) {
   const steps = useRef<Step[]>([
-    ...(mode === "full" ? (calibrationTargets(9) as [number, number][]).map(([x, y]) => ({ x, y, check: false })) : []),
+    ...(mode === "calibrate" ? (calibrationTargets(9) as [number, number][]).map(([x, y]) => ({ x, y, check: false })) : []),
     ...(CHECK_TARGETS as [number, number][]).map(([x, y]) => ({ x, y, check: true })),
   ]);
   const [index, setIndex] = useState(0);
@@ -51,6 +51,11 @@ export function Calibration({ mode, model: existing, feed, onDone, onCancel }: {
         reason = f.reason;
         return;
       }
+      // A frame captured mid-saccade is labelled with this target, and that
+      // label is wrong. The frames already captured for this target say what
+      // this person's eyes look like when they are on it, so a frame that is
+      // far from all of them is not a frame of this target.
+      if (calibrationFrameIsOutlier(f.values, frames.map((s) => s.features))) return;
       frames.push({ features: f.values, x: step.x, y: step.y });
       first ??= t;
       last = t;
@@ -126,12 +131,14 @@ export function Calibration({ mode, model: existing, feed, onDone, onCancel }: {
   const step = steps.current[index];
   const total = steps.current.length;
   return (
-    <div className="fixed inset-0 z-[60] bg-white" role="dialog" aria-modal="true" aria-label="Gaze calibration" data-testid="calibration">
+    <div className="fixed inset-0 z-[60] bg-surface" role="dialog" aria-modal="true" aria-label="Gaze calibration" data-testid="calibration">
       <p className="absolute inset-x-0 top-5 text-center text-sm text-muted">
         {step?.check ? "Checking accuracy" : "Calibrating"} · dot {index + 1} of {total}. Look at the centre of the dot.
       </p>
+      {/* The cap is a share of the containing block, not of the viewport:
+          90vw includes the scrollbar and could push past the panel. */}
       {hint && (
-        <p role="status" className="absolute inset-x-0 top-12 mx-auto w-fit max-w-[90vw] rounded-full bg-amber-50 px-4 py-1.5 text-center text-sm text-amber-800 ring-1 ring-amber-200">
+        <p role="status" className="absolute inset-x-0 top-12 mx-auto w-fit max-w-[min(90%,30rem)] rounded-full bg-warn-soft px-4 py-1.5 text-center text-sm text-warn ring-1 ring-warn-line">
           {hint}
         </p>
       )}

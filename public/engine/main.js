@@ -5,6 +5,8 @@ import { vitalsStudio, paintVitals, exportVitals } from "./vitals-studio.js";
 import { icon, iconButton } from "./icons.js";
 import { RequestGate, recommendations, clamp } from "./signals.js";
 import { CompanionGuide, responsePlan, confirmationMatches } from "./companion-guide.js";
+import { requestId } from "./uuid.js";
+import { cameraMessage, microphoneMessage } from "./camera-support.js";
 import { BlinkIntent, RAPID_BLINK, CONFIRM_BLINK } from "./blink-intent.js";
 import { SpeechCapture } from "./speech-capture.js";
 import { instantGreeting } from "./fast-reply.js";
@@ -168,9 +170,15 @@ window.addEventListener("message", (e) => {
   }
 });
 let settings = read("settings", {
-    theme: matchMedia("(prefers-color-scheme: dark)").matches
-      ? "dark"
-      : "light",
+    theme:
+      (() => {
+        try {
+          return localStorage.getItem("asha_theme");
+        } catch {
+          return null;
+        }
+      })() ||
+      (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"),
     cloud: false,
     proactive: true,
     scan: false,
@@ -182,6 +190,14 @@ let settings = read("settings", {
   trained = read("calibration_" + patient?.patientId, null),
   handMaps = read("handmap_" + patient?.patientId, {}),
   pendingHandTraining = null;
+// One theme for the whole of Asha. The key in localStorage is the truth, so a
+// change made in the React app or in Everyday shows up here too; the copy
+// inside the saved settings is only a fallback for a first visit.
+try {
+  const storedTheme = localStorage.getItem("asha_theme");
+  if (storedTheme === "dark" || storedTheme === "light")
+    settings.theme = storedTheme;
+} catch {}
 const conversation = [];
 const ashaResponseSessions = new WeakMap();
 const gate = new RequestGate(),
@@ -205,10 +221,15 @@ function toast(t) {
   clearTimeout(toast.timer);
   toast.timer = setTimeout(() => ($("toast").hidden = true), 5500);
 }
-// The assistive shell keeps its own light/dark toggle (the Next.js dashboard is light-only).
+// The colour theme is one choice for the whole of Asha: the React app, the
+// assistive shell and Everyday all read and write the same key, so switching
+// the theme in one place switches it everywhere.
 function theme() {
   if (settings.theme !== "dark") settings.theme = "light";
   document.documentElement.dataset.theme = settings.theme;
+  try {
+    localStorage.setItem("asha_theme", settings.theme);
+  } catch {}
   const button = $("themeButton");
   if (button) {
     const next = settings.theme === "dark" ? "light" : "dark";
@@ -964,7 +985,10 @@ let screenLock;
 function monitorUI(on) {
   $("startMonitoring").hidden = on;
   $("pauseMonitoring").hidden = !on;
-  $("studioStart").textContent = on ? "Pause camera" : "Start camera";
+  // Write to the button's label, not the button, so its camera icon stays.
+  const studioLabel = $("studioStart").querySelector("span");
+  if (studioLabel) studioLabel.textContent = on ? "Pause camera" : "Start camera";
+  else $("studioStart").textContent = on ? "Pause camera" : "Start camera";
   $("cameraPlaceholder").hidden = on;
   $("activeModules").textContent = on
     ? "Monitoring together: NeuroFace Sense · FingerSpeak · VitalSense · Posture. See Details for signal status."
@@ -1007,13 +1031,15 @@ async function startMonitor() {
       toast("Open Details → Calibrate patient to train your own movements.");
     heartbeat();
   } catch (e) {
+    console.warn("Camera start failed", e);
     perception.stop();
     monitorUI(false);
-    toast(
-      e.name === "NotAllowedError"
-        ? "Camera permission was declined. Allow the camera in your browser settings."
-        : e.message,
-    );
+    // The reason belongs to the patient, in words they can act on, and it
+    // stays on the camera panel after the toast has gone.
+    const message = cameraMessage(e);
+    $("cameraPlaceholder").textContent = message;
+    $("cameraStatus").textContent = message;
+    toast(message);
   } finally {
     $("startMonitoring").disabled = $("studioStart").disabled = false;
   }
@@ -1089,7 +1115,7 @@ async function sendEvent(kind, source, text, confirmed) {
     return;
   }
   const event = {
-    id: crypto.randomUUID(),
+    id: requestId(),
     action: "event",
     kind,
     source,
@@ -1559,6 +1585,9 @@ window.addEventListener("pagehide", () => {
 function addChat(text, user = false) {
   const p = document.createElement("p");
   p.className = user ? "chat-user" : "chat-asha";
+  // An answer can be in Bangla inside an English chat, so the line says which
+  // language it is in and a screen reader pronounces it correctly.
+  p.lang = /[ঀ-৿]/.test(text) ? "bn" : "en";
   p.textContent = text;
   $("chatMessages").append(p);
   p.scrollIntoView({ block: "nearest" });
@@ -1940,7 +1969,8 @@ $("recordVoice").onclick = async () => {
       if (voiceRecorder.state === "recording") voiceRecorder.stop();
     }, 12000);
   } catch (e) {
-    toast("Microphone unavailable: " + e.message);
+    console.warn("Microphone start failed", e);
+    toast("Microphone unavailable: " + microphoneMessage(e));
   }
 };
 $("stopVoice").onclick = () =>
@@ -2355,9 +2385,11 @@ function wireSpeech() {
       },
     });
     speechCapture = capture;
+    // This session's words only. The words already in the box were put in
+    // front of every new session, so two things said in a row were heard as
+    // one long phrase.
     capture.start({
       language: $("speechLanguage").value,
-      initialText: $("heardSpeech").value,
     });
   };
   $("stopSpeech").onclick = () => speechCapture?.stop("manual");
