@@ -1,5 +1,16 @@
 import { BlinkCounter } from "./blink-counter.js";
 import { rapidTriple, blinkProfile, RAPID_BLINK, CONFIRM_BLINK } from "./blink-intent.js";
+// Browsers on ordinary laptops and phones pause 150-300 ms between camera frames now and then.
+// Calibration used to treat every such pause as lost tracking: the one-frame rate fell under 8 fps,
+// the frame failed the quality check, and the blink steps threw away their blinks and relearned the
+// open eye. On a replayed Eyeblink8 webcam clip with 8 quick triple blinks, the "blink three times
+// quickly" step finished in 9 of 18 runs at 10-30 fps with some frames late, and in none with 12% or
+// more late; with this change 15 of 18 (scripts/validation/calibration-replay.mjs). Calibration now
+// reads the frame rate over the last second, tolerates a 400 ms pause, and keeps blink progress
+// unless the face is gone for more than a second.
+const CALIB_MAX_GAP = 400;
+const FACE_LOST_MS = 1000;
+const newBlinkCounter = () => new BlinkCounter({ maxGap: CALIB_MAX_GAP });
 export class GuidedCalibration {
   constructor(a = {}) {
     this.steps = [
@@ -55,7 +66,7 @@ export class GuidedCalibration {
     this.enabled = [];
     this.baseline = null;
     this.lastReplay = 0;
-    this.blinkCounter = new BlinkCounter();
+    this.blinkCounter = newBlinkCounter();
   }
   get step() {
     return this.steps[this.index];
@@ -67,19 +78,35 @@ export class GuidedCalibration {
   }
   next() {
     this.index++;
+    this.stepStart = null;
     this.frames = [];
     this.events = [];
     this.validMs = 0;
     this.last = null;
     this.lastReplay = 0;
-    this.blinkCounter = new BlinkCounter();
+    this.blinkCounter = newBlinkCounter();
     this.lastBlinkAt = null;
   }
   update(f) {
     if (!this.step) return { done: true };
+    this.stepStart ??= f.timestamp;
+    return this.withHint(f, this.read(f));
+  }
+  /** After 20 s with nothing counted on a movement step, say so and point to Skip. */
+  withHint(f, r) {
+    if (r.done || r.advanced || !this.step?.event || this.events.length || f.timestamp - this.stepStart < 20000) return r;
+    return { ...r, stuck: true, message: `${r.message || ""} · Not picked up yet. Try slower, clearer movements, or skip this one.`.replace(/^ · /, "") };
+  }
+  read(f) {
     const C = globalThis.NF_calibration,
       E = globalThis.NF_engine;
-    const q = C.quality(f, this.step);
+    // Frame rate over the last second, not from one frame to the next.
+    this.times = (this.times || []).filter((x) => f.timestamp - x < 1000 && x < f.timestamp);
+    this.times.push(f.timestamp);
+    const fps = this.times.length >= 3 ? ((this.times.length - 1) * 1000) / (f.timestamp - this.times[0]) : f.fps;
+    const q = C.quality({ ...f, fps }, this.step);
+    const blinkStep = ["rapidBlink", "confirmBlink"].includes(this.step.id);
+    if (f.facePresent) this.seenAt = f.timestamp;
     if (
       this.step.id === "neutral" &&
       f.facePresent &&
@@ -92,9 +119,15 @@ export class GuidedCalibration {
     }
     if (!q.ok) {
       this.last = null;
-      if (["rapidBlink", "confirmBlink"].includes(this.step.id)) {
-        this.events = [];
-        this.blinkCounter = new BlinkCounter();
+      if (blinkStep) {
+        // A blink can briefly upset tracking; keep counting through it, and start over only when
+        // the face has been gone for over a second.
+        if (f.facePresent) this.trackBlink(f);
+        else if (f.timestamp - (this.seenAt ?? f.timestamp) > FACE_LOST_MS) {
+          this.events = [];
+          this.blinkCounter = newBlinkCounter();
+        }
+        return { message: q.reasons[0], progress: Math.min(1, this.events.length / 3) };
       }
       return { message: q.reasons[0], progress: 0 };
     }
@@ -105,21 +138,8 @@ export class GuidedCalibration {
     if (this.frames.length > 6000) {
       this.frames.shift();
     }
-    if (["rapidBlink", "confirmBlink"].includes(this.step.id)) {
-      const eye = this.blinkCounter.update(f, f.timestamp), e = eye.last;
-      if (e && e.timestamp !== this.lastBlinkAt) {
-        this.lastBlinkAt = e.timestamp;
-        const rapid = this.stages.rapidBlink?.events;
-        const minConfirm = Math.max(240, (rapid ? rapid.reduce((sum, x) => sum + x.duration, 0) / 3 : 160) * 1.5);
-        if (this.step.id === "rapidBlink") {
-          if (e.duration > 500 || e.amplitude < 0.08) this.events = [];
-          else {
-            if (this.events.length && e.start - this.events.at(-1).timestamp > 650) this.events = [];
-            this.events.push(e);
-            this.events = this.events.slice(-3);
-          }
-        } else if (rapid && e.duration >= minConfirm && e.duration <= 1200 && e.amplitude >= 0.08) this.events.push(e);
-      }
+    if (blinkStep) {
+      this.trackBlink(f);
       const done = this.step.id === "rapidBlink" ? rapidTriple(this.events) : this.events.length >= 3;
       if (!done) return { progress: Math.min(1, this.events.length / 3), message: `${this.events.length}/3 ${this.step.id === "rapidBlink" ? "quick consecutive blinks" : "separate deliberate confirmation blinks"}` };
       this.stages[this.step.id] = { events: [...this.events] };
@@ -130,6 +150,26 @@ export class GuidedCalibration {
       this.next();
       return { advanced: true, done: !this.step, baseline: this.baseline, enabled: this.enabled };
     }
+    return this.updateMovement(f, C, E);
+  }
+  /** Feed one frame to the blink counter and keep the blinks that fit the current step. */
+  trackBlink(f) {
+    const eye = this.blinkCounter.update(f, f.timestamp), e = eye.last;
+    if (e && e.timestamp !== this.lastBlinkAt) {
+      this.lastBlinkAt = e.timestamp;
+      const rapid = this.stages.rapidBlink?.events;
+      const minConfirm = Math.max(240, (rapid ? rapid.reduce((sum, x) => sum + x.duration, 0) / 3 : 160) * 1.5);
+      if (this.step.id === "rapidBlink") {
+        if (e.duration > 500 || e.amplitude < 0.08) this.events = [];
+        else {
+          if (this.events.length && e.start - this.events.at(-1).timestamp > 650) this.events = [];
+          this.events.push(e);
+          this.events = this.events.slice(-3);
+        }
+      } else if (rapid && e.duration >= minConfirm && e.duration <= 1200 && e.amplitude >= 0.08) this.events.push(e);
+    }
+  }
+  updateMovement(f, C, E) {
     if (
       this.step.event &&
       this.validMs > 1500 &&

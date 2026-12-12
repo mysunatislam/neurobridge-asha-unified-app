@@ -13,7 +13,10 @@ import { checkDimensions, checkFile, errorText, fitWithin } from "@/features/nut
 import { answer as answerItem, applicable, back as backItem, describeAnswer, newItem, nextQuestion, progress as itemProgress, reopen } from "@/features/nutrition/interview.js";
 import { QuestionCard } from "@/features/nutrition/QuestionCard";
 import { Assumptions, ItemCard, MealSummary } from "@/features/nutrition/Results";
-import { alsoOnPlate, recognisedFrom, StabilityTracker, suggestionsFrom } from "@/features/nutrition/scan.js";
+import { alsoOnPlate, recognisedFrom, SCAN_RULE, SLOW_SCAN_RULE, StabilityTracker, suggestionsFrom } from "@/features/nutrition/scan.js";
+
+// A live-scan answer slower than this counts as a slow device (shows a hint, relaxes the steadiness rule).
+const SLOW_SCAN_MS = 2500;
 import { NutritionFlow } from "@/features/nutrition/state.js";
 import { nutritionStore, useNutrition, type MealLog } from "@/features/nutrition/store";
 import { pilotLog } from "@/features/pilot/log";
@@ -251,15 +254,25 @@ export default function NutritionPage() {
       if (busy.current || !v || v.readyState < 2 || !v.videoWidth || !flow.current!.inferring) return;
       busy.current = true;
       const my = epoch.current;
-      const r = await vision.classify(v, v.videoWidth, v.videoHeight, 3000);
+      // Wait for the worker's answer however long this device takes. The old 3 s cut-off threw
+      // away every answer on phones where the food model needs longer (DINOv2-small takes about
+      // 0.4 s on a fast laptop and several seconds on many phones), so live scan never saw a food.
+      // Only one frame is in the worker at a time, so slow answers never queue up.
+      const started = performance.now();
+      const slowTimer = setTimeout(() => setSlow(true), SLOW_SCAN_MS);
+      const r = await vision.classify(v, v.videoWidth, v.videoHeight, 30000);
+      clearTimeout(slowTimer);
       busy.current = false;
-      if (my !== epoch.current || !flow.current!.inferring) return;
-      if (r.timeout) {
+      const took = performance.now() - started;
+      if (took > SLOW_SCAN_MS) {
         timeouts.current += 1;
-        if (timeouts.current >= 2) setSlow(true);
-        return;
+        setSlow(true);
       }
-      if (r.error || r.unavailable) return;
+      // On a slow device, 2 matching answers in a row are enough to freeze (4 of 6 would take
+      // half a minute or more); the person still checks the photo before anything is saved.
+      tracker.current.rule = timeouts.current > 0 ? SLOW_SCAN_RULE : SCAN_RULE;
+      if (my !== epoch.current || !flow.current!.inferring) return;
+      if (r.timeout || r.error || r.unavailable) return;
       const out = tracker.current.push({ categories: r.categories, quality: r.quality, faceInView: (r.faceCount ?? 0) > 0 });
       setScanInfo({ tentative: out.tentative, warnings: out.warnings ?? [], face: !!out.faceInView, steady: out.state === "CANDIDATE_STABLE" });
       const now = flow.current!.state;
@@ -517,8 +530,8 @@ export default function NutritionPage() {
     if (scanInfo.face) return L(lang, QUALITY_TEXT.face);
     const w = scanInfo.warnings.find((x) => QUALITY_TEXT[x]);
     if (w) return L(lang, QUALITY_TEXT[w]);
-    if (slow) return tx(lang, "Suggestions are slow on this phone. Tap Capture whenever you're ready.", "এই ফোনে পরামর্শ ধীরে আসছে। প্রস্তুত হলে ছবি তুলুন চাপুন।");
     if (scanInfo.tentative) return armed ? tx(lang, `Possible: ${visionLabel(scanInfo.tentative, lang)} (experimental). Hold steady…`, `সম্ভবত: ${visionLabel(scanInfo.tentative, lang)} (পরীক্ষামূলক)। স্থির রাখুন…`) : tx(lang, `Possible: ${visionLabel(scanInfo.tentative, lang)} (experimental). Tap Capture when the whole plate is in the square.`, `সম্ভবত: ${visionLabel(scanInfo.tentative, lang)} (পরীক্ষামূলক)। পুরো প্লেট বর্গে এলে ছবি তুলুন চাপুন।`);
+    if (slow) return tx(lang, "Suggestions take a few seconds on this phone. Hold the food steady in the square, or tap Capture.", "এই ফোনে পরামর্শ আসতে কয়েক সেকেন্ড লাগে। খাবার বর্গের ভেতরে স্থির রাখুন, বা ছবি তুলুন চাপুন।");
     return tx(lang, "Point the camera at the food, inside the square. Keep people out of the picture.", "বর্গের ভেতরে খাবারের দিকে ক্যামেরা ধরুন। ছবিতে মানুষ রাখবেন না।");
   })();
 
