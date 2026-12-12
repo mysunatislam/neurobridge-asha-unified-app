@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { readLocal, saveLocal } from "@/lib/storage";
+import { GAZE_MODEL_VERSION } from "./gaze";
 import type { GazeModel } from "./gaze";
 
 // The calibration lives in memory for this visit. It is kept on the device only if the person
@@ -59,7 +60,8 @@ function load() {
   state = {
     ...state,
     // A remembered calibration keeps its numbers but not its result: it must pass the check again.
-    model: saved.model ? { ...saved.model, validation: null } : null,
+    // One made by an older gaze model has different features and cannot be used at all.
+    model: saved.model?.version === GAZE_MODEL_VERSION ? { ...saved.model, validation: null } : null,
     screen: saved.screen ?? null,
     remember: !!saved.model,
     dwellMs: clampDwell(saved.dwellMs ?? state.dwellMs),

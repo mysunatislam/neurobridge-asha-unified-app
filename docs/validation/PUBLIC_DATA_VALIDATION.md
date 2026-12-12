@@ -181,6 +181,43 @@ only the tile), and the gain is too small to make 6 or 9 tiles reliable, so the 
 On single photos, 6 and 9 tiles stay out of reach for most people; averaging over a dwell in live
 video is the remaining lever and needs video, not photos.
 
+### Eyelids and the screen edge (2026-12-13)
+
+A tester reported that after calibrating, looking up landed far above the target and looks to
+the left and right "mostly go out of the screen". Both showed on the same MPIIFaceGaze landmarks
+(laptop, numbers only left it), with the app's own protocol (9 targets x 8 photos to calibrate,
+the 3-target check, every other photo scored):
+
+- **Up and down is the weak axis.** With the app's 7 features the error was 0.160 of the screen
+  up-down against 0.079 left-right. The upper lid follows the eye, and on a webcam the iris alone
+  says little about up and down. Adding how open each eye is (two more features from landmarks the
+  app already reads; ridge picked on even-numbered people and scored on odd, and the reverse) cut
+  the up-down error to 0.130. MediaPipe's eye-look blendshapes added little on top (0.129), so they
+  were left out.
+- **Looks past the edge were thrown away.** With an error of about a fifth of the screen, a look at
+  an edge tile lands past the edge about as often as inside it, and `predictGaze` refused every
+  such point, so the pointer vanished. It now holds a point up to `EDGE_MARGIN` (0.2 of the
+  screen) past an edge on the edge, marked `atEdge`; further out is still not a look at the screen.
+
+The app's engine before and after (`scripts/validation/eval-gaze.mjs`, 2,237 scored photos):
+
+| Measure | Before (v1, 7 features) | After (v2, eyelids + edge) |
+| --- | --- | --- |
+| Error, mean / median / 90th percentile | 0.19 / 0.17 / 0.36 | **0.168 / 0.151 / 0.303** |
+| Looks near an edge thrown away | 15.8% | **1.4%** |
+| Right tile, a lost look counted as a miss: halves / 6 / 9 tiles | 85.2% / 56.7% / 42.9% | **93.3% / 67.9% / 52.7%** |
+| Near an edge: halves / 6 tiles | 80.7% / 58.4% | **95.2% / 75.7%** |
+| Board the check would offer | 2 halves: 4 of 15 | 2 halves: 3 of 15 (different people) |
+
+The check uses 18 photos, so who passes it moves around the threshold: averaged over the 15
+people its mean error fell from 15.9% to 15.3% and its 90th percentile from 31.0% to 29.8%, but
+three people who were just inside the limit moved just outside and two moved in. Stronger ridge
+(1) changed the error by under 0.003 and was not adopted. The model version is now
+`asha-gaze-ridge-v2`; a remembered v1 calibration is not reused, so people calibrate once more.
+A simulation with head movement (`EDGE_MARGIN` only) showed the same mechanism: 28–30% of edge
+looks lost before, 4% after. Still single photos, 15 healthy adults: real use should confirm it,
+and 9 tiles stay out of reach for most people on a webcam.
+
 ### Eye typing speed (simulation, 2026-12-03)
 
 There is no public data for eye typing on this board, so `scripts/validation/eye-typing-sim.mjs` drives the app's own speller the way a careful user would: type letters until the word is offered, take the word, delete a wrong letter, go back from a wrong group. Each look lands with a random gaze error. Each look takes the 1.1 s dwell plus 0.6 s to move and settle. Eight everyday phrases ("i need water", "please call my daughter" …), 400 runs each. **This estimates speed from the measured error; it is not a test with people.**

@@ -7,6 +7,7 @@ import type { NeedKind } from "@/features/requests/needs";
 import {
   CHECK_TARGETS,
   DwellSelector,
+  GAZE_MODEL_VERSION,
   MIN_GAZE_CONFIDENCE,
   calibrationFrameIsOutlier,
   calibrationTargets,
@@ -17,7 +18,7 @@ import {
   validateGazeModel,
 } from "../../../public/app/everyday/gaze-engine.js";
 
-export { CHECK_TARGETS, DwellSelector, MIN_GAZE_CONFIDENCE, calibrationFrameIsOutlier, calibrationTargets, extractGazeFeatures, fitGazeModel, gazeConfidence, predictGaze, validateGazeModel };
+export { CHECK_TARGETS, DwellSelector, GAZE_MODEL_VERSION, MIN_GAZE_CONFIDENCE, calibrationFrameIsOutlier, calibrationTargets, extractGazeFeatures, fitGazeModel, gazeConfidence, predictGaze, validateGazeModel };
 
 export type Features = { valid: true; values: number[]; openness: number } | { valid: false; reason: string };
 export type Sample = { features: number[]; x: number; y: number };

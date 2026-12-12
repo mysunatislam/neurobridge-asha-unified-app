@@ -20,6 +20,8 @@ function features(x, y) {
     0,
     0.3,
     0,
+    0.28 + (0.5 - y) * 0.05,
+    0.29 + (0.5 - y) * 0.05,
   ];
 }
 function samples(targets) {
@@ -41,6 +43,29 @@ test("EyeSpeak fits personalized screen coordinates and requires a separate targ
   assert.equal(prediction.valid, true);
   assert.ok(Math.abs(prediction.x - 0.4) < 0.01);
   assert.ok(Math.abs(prediction.y - 0.6) < 0.01);
+});
+
+test("a look just past the screen edge is held on the edge, not lost", () => {
+  // Webcam gaze is noisy, so a look at an edge tile lands past the edge about as often as
+  // inside it. Those points used to be invalid, and the pointer vanished at the sides and top.
+  const model = fitGazeModel(samples(calibrationTargets(9)));
+  model.validation = validateGazeModel(model, samples(CHECK_TARGETS));
+  const right = predictGaze(model, features(1.08, 0.5));
+  assert.equal(right.valid, true);
+  assert.equal(right.x, 1);
+  assert.ok(Math.abs(right.y - 0.5) < 0.01);
+  assert.equal(right.atEdge, true);
+  const top = predictGaze(model, features(0.3, -0.1));
+  assert.equal(top.valid, true);
+  assert.equal(top.y, 0);
+  assert.equal(top.atEdge, true);
+  const inside = predictGaze(model, features(0.97, 0.03));
+  assert.equal(inside.valid, true);
+  assert.equal(inside.atEdge, false);
+  // Far past the edge is a look away from the screen, not at its edge.
+  assert.equal(predictGaze(model, features(0.5, 1.3)).valid, false);
+  // Callers can still ask for the strict screen.
+  assert.equal(predictGaze(model, features(1.08, 0.5), { edgeMargin: 0 }).valid, false);
 });
 
 test("EyeSpeak refuses stationary, incomplete, nonfinite and poorly validated calibration", () => {

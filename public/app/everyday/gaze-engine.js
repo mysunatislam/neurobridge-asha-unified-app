@@ -1,7 +1,15 @@
 // Personalized screen mapping. Coordinates and validation errors are fractions of
 // the viewport, rather than degrees of visual angle or medical measurements.
-export const GAZE_MODEL_VERSION = "asha-gaze-ridge-v1";
-const FEATURE_COUNT = 7;
+// v2 adds how open each eye is (2026-12-13). The upper lid follows the eye up and down, and on
+// laptop webcams the iris alone says little about up and down: on MPIIFaceGaze (15 people, ridge
+// picked on half of them, scored on the other half) the up-down error fell from 0.160 to 0.130 of
+// the screen and the right tile on 6 tiles rose from 62.7% to 68.1%
+// (docs/validation/PUBLIC_DATA_VALIDATION.md). A v1 calibration has 7 features and is not reused.
+export const GAZE_MODEL_VERSION = "asha-gaze-ridge-v2";
+const FEATURE_COUNT = 9;
+// Feature order: right iris x, y; left iris x, y; nose x, y; roll; right lid, left lid.
+const IRIS_FEATURES = 4;
+const LID_FEATURES = [7, 8];
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const average = (values) =>
   values.reduce((sum, value) => sum + value, 0) / values.length;
@@ -30,7 +38,7 @@ export const CHECK_TARGETS = [
   [0.38, 0.73],
 ];
 
-/** Iris positions within each rotated eye, plus head offsets and roll. */
+/** Iris positions within each rotated eye, head offsets and roll, and how open each eye is. */
 export function extractGazeFeatures(landmarks, width = 640, height = 480) {
   const invalid = (reason) => ({ valid: false, reason });
   if (!Array.isArray(landmarks) || landmarks.length < 478)
@@ -103,7 +111,7 @@ export function extractGazeFeatures(landmarks, width = 640, height = 480) {
   const ny = (points[1].y - middle.y) / eyeDistance;
   return {
     valid: true,
-    values: [right.x, right.y, left.x, left.y, nx, ny, roll],
+    values: [right.x, right.y, left.x, left.y, nx, ny, roll, right.openness, left.openness],
     openness: Math.min(right.openness, left.openness),
   };
 }
@@ -386,7 +394,7 @@ export function gazeConfidence(model, features) {
 export function calibrationFrameIsOutlier(features, captured) {
   if (!Array.isArray(features) || features.length !== FEATURE_COUNT) return false;
   if (!Array.isArray(captured) || captured.length < 4) return false;
-  const IRIS = 4;
+  const IRIS = IRIS_FEATURES;
   // The smallest difference that counts as different, in feature units. The
   // capture jitter is far below this, so a steady look is never rejected.
   const floor = 0.01;
@@ -407,10 +415,21 @@ export function calibrationFrameIsOutlier(features, captured) {
   return false;
 }
 
+/**
+ * How far past the screen edge a prediction may land and still count as a look at the edge.
+ *
+ * Webcam gaze is noisy (on laptop-webcam photos the error is about a fifth of the screen), so
+ * a look at a tile on the edge lands past the edge about as often as inside it. Such points used
+ * to be thrown away, and the pointer vanished whenever someone looked toward a side or the top.
+ * Now a point up to this far outside is pulled back onto the edge; a point further out is
+ * still not a look at the screen.
+ */
+export const EDGE_MARGIN = 0.2;
+
 export function predictGaze(
   model,
   features,
-  { requireValidation = true } = {},
+  { requireValidation = true, edgeMargin = EDGE_MARGIN } = {},
 ) {
   const modelShapeValid =
     modelShapeIsValid(model) &&
@@ -446,8 +465,9 @@ export function predictGaze(
     };
   for (let index = 0; index < FEATURE_COUNT; index++) {
     const domain = model.domain[index];
+    // The lids get a narrow margin: a half-closed eye is not a look further down.
     const margin = Math.max(
-      index < 4 ? 0.09 : 0.12,
+      index < IRIS_FEATURES ? 0.09 : LID_FEATURES.includes(index) ? 0.04 : 0.12,
       (domain.max - domain.min) * 0.35,
     );
     if (
@@ -460,19 +480,26 @@ export function predictGaze(
           "Your head or eyes moved outside calibration. Recalibrate if needed.",
       };
   }
-  const point = fittedPoint(model, features);
+  const raw = fittedPoint(model, features);
+  const margin = Number.isFinite(edgeMargin) ? Math.max(0, edgeMargin) : 0;
   if (
-    !Number.isFinite(point.x) ||
-    !Number.isFinite(point.y) ||
-    point.x < 0 ||
-    point.x > 1 ||
-    point.y < 0 ||
-    point.y > 1
+    !Number.isFinite(raw.x) ||
+    !Number.isFinite(raw.y) ||
+    raw.x < -margin ||
+    raw.x > 1 + margin ||
+    raw.y < -margin ||
+    raw.y > 1 + margin
   )
     return { valid: false, reason: "Look toward the center of a large tile." };
+  const point = {
+    x: Math.min(1, Math.max(0, raw.x)),
+    y: Math.min(1, Math.max(0, raw.y)),
+  };
   return {
     valid: true,
     ...point,
+    // True when the point was past the edge and has been pulled back onto it.
+    atEdge: point.x !== raw.x || point.y !== raw.y,
     error: model.validation?.p90Error ?? null,
     // How well this observation fits the calibration. Additive: `valid` and
     // `error` mean exactly what they meant before.

@@ -5,7 +5,7 @@
 import { rng, noisy, clamp } from "./random.mjs";
 
 /**
- * Map a screen point to the 7 gaze features the ridge model consumes.
+ * Map a screen point to the 9 gaze features the ridge model consumes.
  * The mapping is linear with a per-person offset and scale, which is what a
  * ridge model can represent; the point is the *noise and contamination*, not
  * a claim about eye geometry.
@@ -19,6 +19,9 @@ export function gazeFeatures(x, y, { offset = [0, 0], scale = [0.4, 0.3] } = {})
     0,
     0.3,
     0,
+    // How open each eye is: the lids rise a little when looking up.
+    0.28 + (0.5 - y) * 0.05,
+    0.28 + (0.5 - y) * 0.05,
   ];
 }
 

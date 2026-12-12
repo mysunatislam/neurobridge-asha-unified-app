@@ -4,7 +4,7 @@
 //
 // Same protocol as eval-gaze.mjs (9 targets x 8 photos to calibrate, 3 check targets x 6 photos, the
 // rest scored), with a small ridge regression that takes any feature set:
-//   base      the app's 7 features (extractGazeFeatures), the reference
+//   base      the app's features (extractGazeFeatures: 7 until 2026-12-13, 9 with the eyelids since), the reference
 //   pose      + head yaw and pitch from MediaPipe's facial transformation matrix
 //   pose+pos  + head position (x, y, distance) from the same matrix
 //   pose×eye  + pose, position and eye-by-pose products (lets the eye mapping bend with the head)

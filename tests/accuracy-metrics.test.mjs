@@ -71,7 +71,7 @@ test("gaze fixtures place samples on the target they claim", () => {
   const capture = calibrationCapture({ targets: [[0.2, 0.2], [0.8, 0.8]], framesPerTarget: 10, seed: 4 });
   assert.equal(capture.samples.length, 20);
   for (const sample of capture.samples) {
-    assert.ok(sample.features.length === 7, "seven features is the model contract");
+    assert.ok(sample.features.length === 9, "nine features is the model contract");
   }
   const trace = gazeTrace({ target: [0.5, 0.5], fps: 30, durationMs: 1000, seed: 4 });
   assert.ok(trace.frames.length > 20);
