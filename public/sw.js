@@ -53,8 +53,9 @@ self.addEventListener("fetch", (event) => {
   const u = new URL(event.request.url);
   const sameOrigin = u.origin === self.location.origin;
   // Pages: always try the network first, so people get the newest version; fall back to the
-  // last copy, then to the offline page.
-  if (event.request.mode === "navigate" && sameOrigin && !u.pathname.startsWith("/api/")) {
+  // last copy, then to the offline page. The Everyday app's own page is left to the Everyday
+  // cache below, which keeps it for offline use; here it fell through to the offline page.
+  if (event.request.mode === "navigate" && sameOrigin && !u.pathname.startsWith("/api/") && !EVERYDAY_ASSETS.includes(u.pathname)) {
     event.respondWith(
       (async () => {
         const cache = await caches.open(SHELL_CACHE);

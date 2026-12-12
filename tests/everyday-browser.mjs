@@ -590,6 +590,9 @@ try {
   await admin
     .getByRole("button", { name: "Refresh workspace", exact: true })
     .click();
+  // The refresh redraws the workspace when it returns, which would close the
+  // section opened before it.
+  await admin.waitForFunction(() => !document.querySelector("[aria-busy=true]"));
   await admin.getByText("Delete this workspace", { exact: true }).click();
   await admin
     .getByLabel("Type DELETE to confirm permanent deletion", { exact: true })

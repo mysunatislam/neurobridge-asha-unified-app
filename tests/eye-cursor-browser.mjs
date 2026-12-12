@@ -87,7 +87,15 @@ async function setup({ viewport = { width: 1280, height: 860 }, noise = 0.0002 }
 
 /** Point the simulated eyes at the middle of an element, then let the gaze settle. */
 async function lookAt(locator, settleMs = 900) {
-  await locator.evaluate((el) => {
+  await locator.evaluate(async (el) => {
+    // The app scrolls smoothly: aim where the element stops, not where it is passing.
+    let last = "";
+    for (let frame = 0; frame < 120; frame++) {
+      await new Promise((done) => requestAnimationFrame(done));
+      const r = el.getBoundingClientRect();
+      if (`${r.left},${r.top}` === last) break;
+      last = `${r.left},${r.top}`;
+    }
     const r = el.getBoundingClientRect();
     window.__look = { x: (r.left + r.width / 2) / innerWidth, y: (r.top + r.height / 2) / innerHeight };
   });
