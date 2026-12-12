@@ -1,0 +1,1049 @@
+{
+  "dataset": "BIDMC PPG and Respiration Dataset v1.0.0 (PhysioNet, ODC-BY 1.0), 53 adult ICU recordings x 8 min, breaths hand-annotated",
+  "engine": "src/features/breathing/engine.js 1.0.0",
+  "script": "scripts/breathing-validation/bidmc.mjs",
+  "conditions": {
+    "clean": {
+      "noise": {
+        "noise": 0,
+        "drift": 0
+      },
+      "rate": {
+        "mae": 1.75,
+        "median": 0.35,
+        "p90": 3.3,
+        "within2": 0.868,
+        "within3": 0.896,
+        "coverage": 0.935
+      },
+      "falseAlerts": {
+        "minutes": 424,
+        "pause": 1,
+        "slow": 0,
+        "fast": 0,
+        "perHour": 0.14
+      },
+      "injectedPauses": {
+        "injected": 159,
+        "caught": 159,
+        "sensitivity": 1,
+        "medianDelayS": 18.664
+      },
+      "perRecord": [
+        {
+          "id": "01",
+          "mae": 0.32,
+          "coverage": 1,
+          "refMedian": 21
+        },
+        {
+          "id": "02",
+          "mae": 11.45,
+          "coverage": 0.59,
+          "refMedian": 15
+        },
+        {
+          "id": "03",
+          "mae": 0.45,
+          "coverage": 1,
+          "refMedian": 18
+        },
+        {
+          "id": "04",
+          "mae": 0.35,
+          "coverage": 1,
+          "refMedian": 17
+        },
+        {
+          "id": "05",
+          "mae": 5.05,
+          "coverage": 0.97,
+          "refMedian": 6
+        },
+        {
+          "id": "06",
+          "mae": 0.27,
+          "coverage": 1,
+          "refMedian": 20
+        },
+        {
+          "id": "07",
+          "mae": 0.09,
+          "coverage": 1,
+          "refMedian": 20
+        },
+        {
+          "id": "08",
+          "mae": 0.35,
+          "coverage": 1,
+          "refMedian": 21
+        },
+        {
+          "id": "09",
+          "mae": 0.07,
+          "coverage": 1,
+          "refMedian": 20
+        },
+        {
+          "id": "10",
+          "mae": 0.57,
+          "coverage": 1,
+          "refMedian": 18
+        },
+        {
+          "id": "11",
+          "mae": 0.96,
+          "coverage": 1,
+          "refMedian": 14
+        },
+        {
+          "id": "12",
+          "mae": 0.44,
+          "coverage": 1,
+          "refMedian": 19
+        },
+        {
+          "id": "13",
+          "mae": 0.49,
+          "coverage": 0.99,
+          "refMedian": 20
+        },
+        {
+          "id": "14",
+          "mae": 0.87,
+          "coverage": 0.98,
+          "refMedian": 13
+        },
+        {
+          "id": "15",
+          "mae": 0.67,
+          "coverage": 0.8,
+          "refMedian": 15
+        },
+        {
+          "id": "16",
+          "mae": 0.48,
+          "coverage": 1,
+          "refMedian": 19
+        },
+        {
+          "id": "17",
+          "mae": 0.59,
+          "coverage": 1,
+          "refMedian": 17
+        },
+        {
+          "id": "18",
+          "mae": 2.52,
+          "coverage": 0.98,
+          "refMedian": 18
+        },
+        {
+          "id": "19",
+          "mae": 2.04,
+          "coverage": 0.94,
+          "refMedian": 16
+        },
+        {
+          "id": "20",
+          "mae": 0.47,
+          "coverage": 1,
+          "refMedian": 15
+        },
+        {
+          "id": "21",
+          "mae": 0.52,
+          "coverage": 0.99,
+          "refMedian": 18
+        },
+        {
+          "id": "22",
+          "mae": 0.33,
+          "coverage": 1,
+          "refMedian": 19
+        },
+        {
+          "id": "23",
+          "mae": 39.95,
+          "coverage": 0.47,
+          "refMedian": 18
+        },
+        {
+          "id": "24",
+          "mae": 14.53,
+          "coverage": 0.33,
+          "refMedian": 23
+        },
+        {
+          "id": "25",
+          "mae": 0.32,
+          "coverage": 1,
+          "refMedian": 16
+        },
+        {
+          "id": "26",
+          "mae": 0.68,
+          "coverage": 0.98,
+          "refMedian": 17
+        },
+        {
+          "id": "27",
+          "mae": 0.75,
+          "coverage": 1,
+          "refMedian": 11
+        },
+        {
+          "id": "28",
+          "mae": 0.46,
+          "coverage": 1,
+          "refMedian": 18
+        },
+        {
+          "id": "29",
+          "mae": 0.42,
+          "coverage": 1,
+          "refMedian": 19
+        },
+        {
+          "id": "30",
+          "mae": 0.42,
+          "coverage": 1,
+          "refMedian": 19
+        },
+        {
+          "id": "31",
+          "mae": 0.42,
+          "coverage": 1,
+          "refMedian": 18
+        },
+        {
+          "id": "32",
+          "mae": 0.31,
+          "coverage": 1,
+          "refMedian": 25
+        },
+        {
+          "id": "33",
+          "mae": 0.58,
+          "coverage": 1,
+          "refMedian": 14
+        },
+        {
+          "id": "34",
+          "mae": 0.72,
+          "coverage": 0.99,
+          "refMedian": 17
+        },
+        {
+          "id": "35",
+          "mae": 0.68,
+          "coverage": 0.99,
+          "refMedian": 18
+        },
+        {
+          "id": "36",
+          "mae": 0.49,
+          "coverage": 1,
+          "refMedian": 19
+        },
+        {
+          "id": "37",
+          "mae": 0.57,
+          "coverage": 0.99,
+          "refMedian": 19
+        },
+        {
+          "id": "38",
+          "mae": 1.19,
+          "coverage": 0.98,
+          "refMedian": 16
+        },
+        {
+          "id": "39",
+          "mae": 8,
+          "coverage": 0.56,
+          "refMedian": 14
+        },
+        {
+          "id": "40",
+          "mae": 1.74,
+          "coverage": 0.95,
+          "refMedian": 16
+        },
+        {
+          "id": "41",
+          "mae": 0.48,
+          "coverage": 1,
+          "refMedian": 14
+        },
+        {
+          "id": "42",
+          "mae": 16.41,
+          "coverage": 0.52,
+          "refMedian": 17
+        },
+        {
+          "id": "43",
+          "mae": 0.34,
+          "coverage": 1,
+          "refMedian": 17
+        },
+        {
+          "id": "44",
+          "mae": 1.24,
+          "coverage": 0.94,
+          "refMedian": 17
+        },
+        {
+          "id": "45",
+          "mae": 0.27,
+          "coverage": 1,
+          "refMedian": 16
+        },
+        {
+          "id": "46",
+          "mae": 15.37,
+          "coverage": 0.65,
+          "refMedian": 15
+        },
+        {
+          "id": "47",
+          "mae": 0.23,
+          "coverage": 1,
+          "refMedian": 22
+        },
+        {
+          "id": "48",
+          "mae": 0.74,
+          "coverage": 0.99,
+          "refMedian": 18
+        },
+        {
+          "id": "49",
+          "mae": 0.56,
+          "coverage": 0.99,
+          "refMedian": 17
+        },
+        {
+          "id": "50",
+          "mae": 2.19,
+          "coverage": 0.95,
+          "refMedian": 15
+        },
+        {
+          "id": "51",
+          "mae": 0.31,
+          "coverage": 1,
+          "refMedian": 18
+        },
+        {
+          "id": "52",
+          "mae": 0.57,
+          "coverage": 1,
+          "refMedian": 18
+        },
+        {
+          "id": "53",
+          "mae": 0.68,
+          "coverage": 0.99,
+          "refMedian": 19
+        }
+      ]
+    },
+    "camera_noise": {
+      "noise": {
+        "noise": 0.3,
+        "drift": 0.02
+      },
+      "rate": {
+        "mae": 1.81,
+        "median": 0.36,
+        "p90": 3.96,
+        "within2": 0.865,
+        "within3": 0.891,
+        "coverage": 0.924
+      },
+      "falseAlerts": {
+        "minutes": 424,
+        "pause": 1,
+        "slow": 0,
+        "fast": 0,
+        "perHour": 0.14
+      },
+      "injectedPauses": {
+        "injected": 159,
+        "caught": 126,
+        "sensitivity": 0.792,
+        "medianDelayS": 18.664
+      },
+      "perRecord": [
+        {
+          "id": "01",
+          "mae": 0.32,
+          "coverage": 1,
+          "refMedian": 21
+        },
+        {
+          "id": "02",
+          "mae": 14.87,
+          "coverage": 0.47,
+          "refMedian": 15
+        },
+        {
+          "id": "03",
+          "mae": 0.49,
+          "coverage": 1,
+          "refMedian": 18
+        },
+        {
+          "id": "04",
+          "mae": 0.35,
+          "coverage": 1,
+          "refMedian": 17
+        },
+        {
+          "id": "05",
+          "mae": 5.37,
+          "coverage": 0.98,
+          "refMedian": 6
+        },
+        {
+          "id": "06",
+          "mae": 0.29,
+          "coverage": 1,
+          "refMedian": 20
+        },
+        {
+          "id": "07",
+          "mae": 0.13,
+          "coverage": 1,
+          "refMedian": 20
+        },
+        {
+          "id": "08",
+          "mae": 0.35,
+          "coverage": 1,
+          "refMedian": 21
+        },
+        {
+          "id": "09",
+          "mae": 0.07,
+          "coverage": 1,
+          "refMedian": 20
+        },
+        {
+          "id": "10",
+          "mae": 0.55,
+          "coverage": 1,
+          "refMedian": 18
+        },
+        {
+          "id": "11",
+          "mae": 1.54,
+          "coverage": 0.99,
+          "refMedian": 14
+        },
+        {
+          "id": "12",
+          "mae": 0.44,
+          "coverage": 1,
+          "refMedian": 19
+        },
+        {
+          "id": "13",
+          "mae": 0.62,
+          "coverage": 0.99,
+          "refMedian": 20
+        },
+        {
+          "id": "14",
+          "mae": 0.96,
+          "coverage": 0.98,
+          "refMedian": 13
+        },
+        {
+          "id": "15",
+          "mae": 0.66,
+          "coverage": 0.81,
+          "refMedian": 15
+        },
+        {
+          "id": "16",
+          "mae": 0.49,
+          "coverage": 1,
+          "refMedian": 19
+        },
+        {
+          "id": "17",
+          "mae": 0.6,
+          "coverage": 1,
+          "refMedian": 17
+        },
+        {
+          "id": "18",
+          "mae": 5.27,
+          "coverage": 0.96,
+          "refMedian": 18
+        },
+        {
+          "id": "19",
+          "mae": 2.21,
+          "coverage": 0.94,
+          "refMedian": 16
+        },
+        {
+          "id": "20",
+          "mae": 0.47,
+          "coverage": 1,
+          "refMedian": 15
+        },
+        {
+          "id": "21",
+          "mae": 0.5,
+          "coverage": 0.99,
+          "refMedian": 18
+        },
+        {
+          "id": "22",
+          "mae": 0.33,
+          "coverage": 1,
+          "refMedian": 19
+        },
+        {
+          "id": "23",
+          "mae": 38.78,
+          "coverage": 0.3,
+          "refMedian": 18
+        },
+        {
+          "id": "24",
+          "mae": 13.16,
+          "coverage": 0.4,
+          "refMedian": 23
+        },
+        {
+          "id": "25",
+          "mae": 0.32,
+          "coverage": 1,
+          "refMedian": 16
+        },
+        {
+          "id": "26",
+          "mae": 0.75,
+          "coverage": 0.98,
+          "refMedian": 17
+        },
+        {
+          "id": "27",
+          "mae": 0.85,
+          "coverage": 0.99,
+          "refMedian": 11
+        },
+        {
+          "id": "28",
+          "mae": 0.46,
+          "coverage": 1,
+          "refMedian": 18
+        },
+        {
+          "id": "29",
+          "mae": 0.41,
+          "coverage": 1,
+          "refMedian": 19
+        },
+        {
+          "id": "30",
+          "mae": 0.42,
+          "coverage": 1,
+          "refMedian": 19
+        },
+        {
+          "id": "31",
+          "mae": 0.41,
+          "coverage": 1,
+          "refMedian": 18
+        },
+        {
+          "id": "32",
+          "mae": 0.31,
+          "coverage": 1,
+          "refMedian": 25
+        },
+        {
+          "id": "33",
+          "mae": 0.58,
+          "coverage": 1,
+          "refMedian": 14
+        },
+        {
+          "id": "34",
+          "mae": 0.76,
+          "coverage": 0.99,
+          "refMedian": 17
+        },
+        {
+          "id": "35",
+          "mae": 0.63,
+          "coverage": 0.98,
+          "refMedian": 18
+        },
+        {
+          "id": "36",
+          "mae": 0.42,
+          "coverage": 1,
+          "refMedian": 19
+        },
+        {
+          "id": "37",
+          "mae": 0.57,
+          "coverage": 0.98,
+          "refMedian": 19
+        },
+        {
+          "id": "38",
+          "mae": 1.11,
+          "coverage": 0.98,
+          "refMedian": 16
+        },
+        {
+          "id": "39",
+          "mae": 13.45,
+          "coverage": 0.41,
+          "refMedian": 14
+        },
+        {
+          "id": "40",
+          "mae": 1.68,
+          "coverage": 0.95,
+          "refMedian": 16
+        },
+        {
+          "id": "41",
+          "mae": 0.49,
+          "coverage": 1,
+          "refMedian": 14
+        },
+        {
+          "id": "42",
+          "mae": 15.96,
+          "coverage": 0.57,
+          "refMedian": 17
+        },
+        {
+          "id": "43",
+          "mae": 0.34,
+          "coverage": 1,
+          "refMedian": 17
+        },
+        {
+          "id": "44",
+          "mae": 1.25,
+          "coverage": 0.93,
+          "refMedian": 17
+        },
+        {
+          "id": "45",
+          "mae": 0.27,
+          "coverage": 1,
+          "refMedian": 16
+        },
+        {
+          "id": "46",
+          "mae": 21.39,
+          "coverage": 0.5,
+          "refMedian": 15
+        },
+        {
+          "id": "47",
+          "mae": 0.24,
+          "coverage": 1,
+          "refMedian": 22
+        },
+        {
+          "id": "48",
+          "mae": 0.75,
+          "coverage": 0.99,
+          "refMedian": 18
+        },
+        {
+          "id": "49",
+          "mae": 0.55,
+          "coverage": 0.99,
+          "refMedian": 17
+        },
+        {
+          "id": "50",
+          "mae": 4.48,
+          "coverage": 0.9,
+          "refMedian": 15
+        },
+        {
+          "id": "51",
+          "mae": 0.31,
+          "coverage": 1,
+          "refMedian": 18
+        },
+        {
+          "id": "52",
+          "mae": 0.72,
+          "coverage": 0.99,
+          "refMedian": 18
+        },
+        {
+          "id": "53",
+          "mae": 0.7,
+          "coverage": 0.99,
+          "refMedian": 19
+        }
+      ]
+    },
+    "heavy_noise": {
+      "noise": {
+        "noise": 0.6,
+        "drift": 0.04
+      },
+      "rate": {
+        "mae": 2.13,
+        "median": 0.39,
+        "p90": 6.81,
+        "within2": 0.84,
+        "within3": 0.87,
+        "coverage": 0.909
+      },
+      "falseAlerts": {
+        "minutes": 424,
+        "pause": 1,
+        "slow": 0,
+        "fast": 0,
+        "perHour": 0.14
+      },
+      "injectedPauses": {
+        "injected": 159,
+        "caught": 85,
+        "sensitivity": 0.535,
+        "medianDelayS": 19.728
+      },
+      "perRecord": [
+        {
+          "id": "01",
+          "mae": 0.32,
+          "coverage": 1,
+          "refMedian": 21
+        },
+        {
+          "id": "02",
+          "mae": 15.48,
+          "coverage": 0.49,
+          "refMedian": 15
+        },
+        {
+          "id": "03",
+          "mae": 0.5,
+          "coverage": 1,
+          "refMedian": 18
+        },
+        {
+          "id": "04",
+          "mae": 0.38,
+          "coverage": 1,
+          "refMedian": 17
+        },
+        {
+          "id": "05",
+          "mae": 7.98,
+          "coverage": 0.98,
+          "refMedian": 6
+        },
+        {
+          "id": "06",
+          "mae": 0.27,
+          "coverage": 1,
+          "refMedian": 20
+        },
+        {
+          "id": "07",
+          "mae": 0.09,
+          "coverage": 1,
+          "refMedian": 20
+        },
+        {
+          "id": "08",
+          "mae": 0.34,
+          "coverage": 1,
+          "refMedian": 21
+        },
+        {
+          "id": "09",
+          "mae": 0.07,
+          "coverage": 1,
+          "refMedian": 20
+        },
+        {
+          "id": "10",
+          "mae": 0.59,
+          "coverage": 1,
+          "refMedian": 18
+        },
+        {
+          "id": "11",
+          "mae": 4.03,
+          "coverage": 0.98,
+          "refMedian": 14
+        },
+        {
+          "id": "12",
+          "mae": 0.44,
+          "coverage": 1,
+          "refMedian": 19
+        },
+        {
+          "id": "13",
+          "mae": 0.86,
+          "coverage": 1,
+          "refMedian": 20
+        },
+        {
+          "id": "14",
+          "mae": 1.21,
+          "coverage": 0.98,
+          "refMedian": 13
+        },
+        {
+          "id": "15",
+          "mae": 1.03,
+          "coverage": 0.83,
+          "refMedian": 15
+        },
+        {
+          "id": "16",
+          "mae": 0.49,
+          "coverage": 1,
+          "refMedian": 19
+        },
+        {
+          "id": "17",
+          "mae": 0.58,
+          "coverage": 1,
+          "refMedian": 17
+        },
+        {
+          "id": "18",
+          "mae": 9.63,
+          "coverage": 0.78,
+          "refMedian": 18
+        },
+        {
+          "id": "19",
+          "mae": 4.26,
+          "coverage": 0.89,
+          "refMedian": 16
+        },
+        {
+          "id": "20",
+          "mae": 0.51,
+          "coverage": 1,
+          "refMedian": 15
+        },
+        {
+          "id": "21",
+          "mae": 0.73,
+          "coverage": 0.99,
+          "refMedian": 18
+        },
+        {
+          "id": "22",
+          "mae": 0.37,
+          "coverage": 1,
+          "refMedian": 19
+        },
+        {
+          "id": "23",
+          "mae": 38.34,
+          "coverage": 0.18,
+          "refMedian": 18
+        },
+        {
+          "id": "24",
+          "mae": 14.89,
+          "coverage": 0.33,
+          "refMedian": 23
+        },
+        {
+          "id": "25",
+          "mae": 0.34,
+          "coverage": 1,
+          "refMedian": 16
+        },
+        {
+          "id": "26",
+          "mae": 0.84,
+          "coverage": 0.97,
+          "refMedian": 17
+        },
+        {
+          "id": "27",
+          "mae": 1.9,
+          "coverage": 0.98,
+          "refMedian": 11
+        },
+        {
+          "id": "28",
+          "mae": 0.49,
+          "coverage": 1,
+          "refMedian": 18
+        },
+        {
+          "id": "29",
+          "mae": 0.52,
+          "coverage": 1,
+          "refMedian": 19
+        },
+        {
+          "id": "30",
+          "mae": 0.42,
+          "coverage": 1,
+          "refMedian": 19
+        },
+        {
+          "id": "31",
+          "mae": 0.49,
+          "coverage": 0.99,
+          "refMedian": 18
+        },
+        {
+          "id": "32",
+          "mae": 0.33,
+          "coverage": 1,
+          "refMedian": 25
+        },
+        {
+          "id": "33",
+          "mae": 0.74,
+          "coverage": 1,
+          "refMedian": 14
+        },
+        {
+          "id": "34",
+          "mae": 0.73,
+          "coverage": 0.98,
+          "refMedian": 17
+        },
+        {
+          "id": "35",
+          "mae": 0.68,
+          "coverage": 0.99,
+          "refMedian": 18
+        },
+        {
+          "id": "36",
+          "mae": 0.49,
+          "coverage": 1,
+          "refMedian": 19
+        },
+        {
+          "id": "37",
+          "mae": 0.58,
+          "coverage": 0.98,
+          "refMedian": 19
+        },
+        {
+          "id": "38",
+          "mae": 1.34,
+          "coverage": 0.99,
+          "refMedian": 16
+        },
+        {
+          "id": "39",
+          "mae": 20.05,
+          "coverage": 0.4,
+          "refMedian": 14
+        },
+        {
+          "id": "40",
+          "mae": 1.67,
+          "coverage": 0.96,
+          "refMedian": 16
+        },
+        {
+          "id": "41",
+          "mae": 0.51,
+          "coverage": 1,
+          "refMedian": 14
+        },
+        {
+          "id": "42",
+          "mae": 16.85,
+          "coverage": 0.42,
+          "refMedian": 17
+        },
+        {
+          "id": "43",
+          "mae": 0.37,
+          "coverage": 1,
+          "refMedian": 17
+        },
+        {
+          "id": "44",
+          "mae": 4.44,
+          "coverage": 0.89,
+          "refMedian": 17
+        },
+        {
+          "id": "45",
+          "mae": 0.27,
+          "coverage": 1,
+          "refMedian": 16
+        },
+        {
+          "id": "46",
+          "mae": 20.59,
+          "coverage": 0.42,
+          "refMedian": 15
+        },
+        {
+          "id": "47",
+          "mae": 0.24,
+          "coverage": 1,
+          "refMedian": 22
+        },
+        {
+          "id": "48",
+          "mae": 1.05,
+          "coverage": 0.97,
+          "refMedian": 18
+        },
+        {
+          "id": "49",
+          "mae": 0.67,
+          "coverage": 1,
+          "refMedian": 17
+        },
+        {
+          "id": "50",
+          "mae": 9.61,
+          "coverage": 0.8,
+          "refMedian": 15
+        },
+        {
+          "id": "51",
+          "mae": 0.31,
+          "coverage": 1,
+          "refMedian": 18
+        },
+        {
+          "id": "52",
+          "mae": 2.08,
+          "coverage": 0.96,
+          "refMedian": 18
+        },
+        {
+          "id": "53",
+          "mae": 0.73,
+          "coverage": 1,
+          "refMedian": 19
+        }
+      ]
+    }
+  },
+  "records": 53
+}

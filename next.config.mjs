@@ -2,14 +2,25 @@
 const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "no-referrer" },
+  // Browsers keep to HTTPS for two years once they have seen the site.
+  { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
+  // Only Asha's own pages may frame Asha (stops clickjacking of care actions).
+  { key: "X-Frame-Options", value: "SAMEORIGIN" },
+  { key: "Content-Security-Policy", value: "frame-ancestors 'self'; base-uri 'self'; object-src 'none'" },
   {
     key: "Permissions-Policy",
-    value: "camera=(self), microphone=(self), geolocation=()",
+    value: "camera=(self), microphone=(self), geolocation=(self)",
   },
 ];
 
 const nextConfig = {
   reactStrictMode: true,
+  // Development only: hosts of a tunnel to this dev server (see
+  // docs/DEPLOYMENT_NOTES.md, "Sharing a local build through a tunnel").
+  allowedDevOrigins: (process.env.ASHA_DEV_ORIGINS || "")
+    .split(",")
+    .map((host) => host.trim())
+    .filter(Boolean),
   async headers() {
     return [
       { source: "/(.*)", headers: securityHeaders },

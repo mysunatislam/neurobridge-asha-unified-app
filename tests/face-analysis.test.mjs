@@ -248,3 +248,34 @@ test("blink, smile and head temporal defaults are preserved", () => {
   assert.equal(NF_engine.DEFAULTS.blink.deliberateMinMs, 260);
   assert.equal(NF_engine.baseline().leftTurnEnterThreshold, 13);
 });
+test("a turned or tilted head is not a lip stretch: the mouth is measured in the face's own 3D frame (docs/validation)", () => {
+  // The nose and forehead stand out from the face; turning the head moves them sideways against
+  // the mouth in the picture. Rotate a face with depth and check that no stretch is read.
+  const deep = () => {
+    const lm = mesh();
+    for (const i of [1, 2, 4, 5, 195, 197, 6]) lm[i] = { ...lm[i], z: -0.08 };
+    for (const i of [10, 151, 9, 8, 168]) lm[i] = { ...lm[i], z: -0.03 };
+    return lm;
+  };
+  const turn = (lm, yawDeg, rollDeg = 0) => {
+    const y = (yawDeg * Math.PI) / 180, r = (rollDeg * Math.PI) / 180;
+    return lm.map((p) => {
+      const dx = p.x - 0.5, dy = p.y - 0.5, dz = p.z;
+      const x1 = dx * Math.cos(y) + dz * Math.sin(y), z1 = -dx * Math.sin(y) + dz * Math.cos(y);
+      return { x: 0.5 + x1 * Math.cos(r) - dy * Math.sin(r), y: 0.5 + x1 * Math.sin(r) + dy * Math.cos(r), z: z1 };
+    });
+  };
+  const a = new FaceAnalysis();
+  for (let i = 0; i < 60; i++) a.update(deep(), raw(), result(), baseline, i * 25);
+  assert.ok(a.neutral);
+  for (const [yaw, roll] of [[10, 0], [15, 0], [-15, 0], [0, 8], [12, -8]]) {
+    const s = a.update(turn(deep(), yaw, roll), raw({ yaw, roll }), result(), baseline, 2000);
+    assert.ok(Math.abs(s.lip.lateral) < 0.005 && Math.abs(s.lip.corner) < 0.005, `yaw ${yaw} roll ${roll}: ${s.lip.lateral} ${s.lip.corner}`);
+    assert.equal(s.lip.active, false);
+  }
+  // A real sideways pull of the lips on the same turned face is still read.
+  const pulled = deep();
+  for (const i of [61, 291, 13, 14]) pulled[i] = { ...pulled[i], x: pulled[i].x + 0.02 };
+  const s = a.update(turn(pulled, 15), raw({ yaw: 15 }), result(), baseline, 2100);
+  assert.equal(s.lip.active, true);
+});

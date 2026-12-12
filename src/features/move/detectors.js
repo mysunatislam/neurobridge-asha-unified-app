@@ -2,7 +2,7 @@
 // clinically validated one. A detector never counts what it cannot see: when the needed body part
 // is missing, low-confidence or out of frame it reports why and drops the incomplete repetition.
 
-export const DETECTOR_VERSION = "move-detectors/1.1.0";
+export const DETECTOR_VERSION = "move-detectors/1.4.0";
 
 /** MediaPipe pose landmark indices, person-relative. */
 const POSE = {
@@ -107,6 +107,7 @@ export class PhaseCounter {
         if (this.atStart(v) && this.progress(this.best) >= this.partialFraction) {
           this.partials++;
           event = "partial";
+          this.lastReach = this.best;
           this.best = v;
           this.startedAt = t;
         }
@@ -128,13 +129,20 @@ export class PhaseCounter {
   }
 }
 
-/** Demo thresholds per tracked body exercise. Angles in degrees. */
+/**
+ * Demo thresholds per tracked body exercise. Angles in degrees, measured in the camera image.
+ * squat, wall_pushup and arm_raise were re-tuned in 1.2.0 on public exercise video (Countix rep
+ * counts on Kinetics clips: tuned on the training clips, checked on held-out clips; see
+ * docs/MOVE_PUBLIC_VIDEO_VALIDATION.md). A standing knee reads 150-165 degrees in 2D, not 160+, and an
+ * arm raised forward to shoulder height foreshortens to about 60-80 degrees in a front view.
+ * Public gym video is not clinical validation; these are still demo values.
+ */
 export const POSE_RULES = Object.freeze({
-  squat: { joint: ["hip", "knee", "ankle"], direction: "decrease", start: 160, target: 110, ret: 155, hipDrop: 0.15, view: "side", cue: { down: "Lower a little more", up: "Stand all the way up" } },
+  squat: { joint: ["hip", "knee", "ankle"], direction: "decrease", start: 145, target: 125, ret: 140, hipDrop: 0.05, view: "side", cue: { down: "Lower a little more", up: "Stand all the way up" } },
   chair_squat: { joint: ["hip", "knee", "ankle"], direction: "decrease", start: 155, target: 120, ret: 150, hipDrop: 0.1, view: "side", cue: { down: "Lower toward the seat", up: "Stand tall again" } },
   sit_to_stand: { joint: ["hip", "knee", "ankle"], direction: "increase", start: 115, target: 155, ret: 120, hipRise: 0.12, view: "side", cue: { down: "Sit back down slowly", up: "Stand up fully" } },
-  wall_pushup: { joint: ["shoulder", "elbow", "wrist"], direction: "decrease", start: 150, target: 115, ret: 145, view: "side", cue: { down: "Bend your elbows a little more", up: "Push back until your arms are nearly straight" } },
-  arm_raise: { joint: ["hip", "shoulder", "elbow"], direction: "increase", start: 40, target: 75, ret: 45, eitherArm: true, view: "front", cue: { down: "Lower your arm slowly", up: "Raise to shoulder height" } },
+  wall_pushup: { joint: ["shoulder", "elbow", "wrist"], direction: "decrease", start: 135, target: 115, ret: 130, view: "side", cue: { down: "Bend your elbows a little more", up: "Push back until your arms are nearly straight" } },
+  arm_raise: { joint: ["hip", "shoulder", "elbow"], direction: "increase", start: 40, target: 60, ret: 45, eitherArm: true, view: "front", cue: { down: "Lower your arm slowly", up: "Raise to shoulder height" } },
   // Experimental: heel height over the toes, in shin lengths, relative to the person's own flat-foot
   // stance (learned over the first second). Camera-only vertical motion is noisy; manual +1 stays available.
   heel_raise: { signal: "heel_lift", points: ["knee", "ankle", "heel", "foot"], direction: "increase", start: 0.04, target: 0.12, ret: 0.06, calibrateMs: 800, experimental: true, view: "side", cue: { down: "Lower your heels slowly", up: "Rise onto your toes" } },
@@ -175,9 +183,19 @@ function chooseSide(landmarks, joints, previous) {
   return l >= r ? { side: "left", confidence: l } : { side: "right", confidence: r };
 }
 
+/**
+ * Personal range. When someone keeps stopping short of the demo target in the same place, the target
+ * moves to where they actually reach, so a person with less movement is counted instead of being told
+ * "not counted" every time. It only ever makes the target easier, never past `minSpan` of the demo
+ * range, and never for a clinician's own limits (those are the clinician's decision).
+ * `after`: partial attempts needed before adapting; `keep`: share of their typical reach used as the
+ * new target. Tuned on public exercise video, see docs/MOVE_PUBLIC_VIDEO_VALIDATION.md.
+ */
+export const PERSONAL_RANGE = Object.freeze({ after: 2, keep: 0.85, minSpan: 0.5 });
+
 export class PoseDetector {
   /** `limits` and `side` come only from a clinician plan; the counter rejects ranges that aren't separated. */
-  constructor(exerciseId, { holdMs = 150, limits = null, side = null } = {}) {
+  constructor(exerciseId, { holdMs = 150, limits = null, side = null, personalRange = true } = {}) {
     const rule = POSE_RULES[exerciseId];
     if (!rule) throw new Error(`No camera detector for ${exerciseId}`);
     this.exerciseId = exerciseId;
@@ -197,9 +215,32 @@ export class PoseDetector {
     this.legLength = null;
     this.goodFrames = 0;
     this.badFrames = 0;
+    this.adaptive = !!personalRange && !limits && !rule.calibrateMs;
+    this.reaches = [];
+    this.personal = null;
   }
   get reps() {
     return this.counter?.reps ?? 0;
+  }
+  /** After repeated partial attempts, move the target to the person's own reach (see PERSONAL_RANGE). */
+  learnReach(reach) {
+    if (!this.adaptive || !Number.isFinite(reach)) return false;
+    this.reaches.push(reach);
+    if (this.reaches.length < PERSONAL_RANGE.after) return false;
+    const recent = this.reaches.slice(-3).sort((a, b) => a - b);
+    const typical = recent[Math.floor(recent.length / 2)];
+    this.reaches = [];
+    const { start, target: demo, ret: demoRet } = this.thresholds;
+    const c = this.counter;
+    const span = (typical - start) * PERSONAL_RANGE.keep;
+    const floor = (demo - start) * PERSONAL_RANGE.minSpan;
+    // Never harder than now and never below the floor; spans share the sign of (demo - start).
+    const next = start + (Math.abs(span) < Math.abs(floor) ? floor : span);
+    if (Math.abs(next - start) >= Math.abs(c.target - start) - 0.5) return false;
+    c.target = next;
+    c.ret = start + (next - start) * ((demoRet - start) / (demo - start));
+    this.personal = { target: Math.round(next), demoTarget: demo };
+    return true;
   }
   /** Start counting afresh (e.g. practice is over) without re-learning the resting value. */
   restart() {
@@ -209,9 +250,11 @@ export class PoseDetector {
   }
   lost(reason, t) {
     this.badFrames++;
-    this.counter?.reset();
-    this.smooth.reset();
-    this.anchorHip = null;
+    // A single missed frame (pose not found, a joint briefly hidden) no longer throws away the
+    // repetition in progress. The counter and the smoother already start over by themselves when the
+    // next good frame comes more than gapMs (700 ms) after the last one, so a longer occlusion still
+    // drops the unfinished repetition. On public video, resetting on every missed frame lost almost
+    // every count when 1 frame in 10 was missing (docs/MOVE_PUBLIC_VIDEO_VALIDATION.md).
     if (this.baseline === null) (this.samples = []), (this.calibStart = null);
     return { valid: false, reason, reps: this.reps, partials: this.counter?.partials ?? 0, phase: "lost", counted: false, progress: 0, confidence: 0, t };
   }
@@ -266,15 +309,19 @@ export class PoseDetector {
       const hip = lm[POSE[side].hip], knee = lm[POSE[side].knee], ankle = lm[POSE[side].ankle];
       const leg = Math.max(0.08, Math.hypot(hip.x - knee.x, hip.y - knee.y) + Math.hypot(knee.x - ankle.x, knee.y - ankle.y));
       if (this.counter.phase === "find_start" || this.anchorHip === null) {
-        this.anchorHip = hip.y;
+        // Hip height above the ankle, not the hip's place in the picture: a moving or zooming camera
+        // shifts the whole body, and only the hip-to-ankle distance tells a real squat from that.
+        this.anchorHip = ankle.y - hip.y;
         this.legLength = leg;
       }
-      extra = rule.hipDrop ? hip.y - this.anchorHip >= rule.hipDrop * this.legLength : this.anchorHip - hip.y >= rule.hipRise * this.legLength;
+      const height = ankle.y - hip.y;
+      extra = rule.hipDrop ? this.anchorHip - height >= rule.hipDrop * this.legLength : height - this.anchorHip >= rule.hipRise * this.legLength;
     }
     const r = this.counter.update(value, t, extra);
+    const adapted = r.event === "partial" && this.learnReach(this.counter.lastReach);
     const toward = this.counter.phase === "returning" ? rule.cue.up : rule.cue.down;
-    const reason = r.event === "partial" ? `Not counted: ${rule.cue.down.toLowerCase()}.` : r.counted ? "Counted" : r.phase === "find_start" ? `Get into the start position` : toward;
-    return { valid: true, reason, ...r, angle: value, side, confidence, t };
+    const reason = adapted ? "Counting now matches how far you move." : r.event === "partial" ? `Not counted: ${rule.cue.down.toLowerCase()}.` : r.counted ? "Counted" : r.phase === "find_start" ? `Get into the start position` : toward;
+    return { valid: true, reason, ...r, angle: value, side, confidence, t, personalRange: this.personal, adapted };
   }
   quality() {
     const total = this.goodFrames + this.badFrames;

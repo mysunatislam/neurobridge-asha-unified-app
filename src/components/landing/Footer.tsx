@@ -6,7 +6,7 @@ export function Footer() {
   return (
     <footer className="bg-wash pt-16 pb-10">
       <Container width="wide">
-        <div className="grid gap-10 md:grid-cols-[1.5fr_repeat(3,1fr)]">
+        <div className="grid gap-10 sm:grid-cols-2 md:grid-cols-[1.5fr_repeat(4,1fr)]">
           <div>
             <Image src="/assets/brand/asha-wordmark-light.png" style={{ width: "auto" }} alt="Asha" width={156} height={26} className="h-[26px] w-auto" />
             <p className="mt-4 max-w-xs text-muted">{footer.tagline}</p>

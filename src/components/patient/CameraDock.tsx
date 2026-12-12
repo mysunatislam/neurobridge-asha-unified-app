@@ -7,7 +7,7 @@ import { usePerception } from "@/features/perception/PerceptionProvider";
 import { cn } from "@/lib/cn";
 
 // Pages that already show a large camera; the dock hides its preview there.
-const BIG_CAMERA = ["facespeak", "vitalsense", "posture", "calibration", "fingerspeak"];
+const BIG_CAMERA = ["facespeak", "vitalsense", "breathing", "posture", "calibration", "fingerspeak"];
 
 /** Persistent camera + live signal summary at the bottom of the patient sidebar. */
 export function CameraDock() {

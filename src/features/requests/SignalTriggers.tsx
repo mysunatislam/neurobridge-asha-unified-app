@@ -1,5 +1,6 @@
 "use client";
 
+import { breathingLatest } from "@/features/breathing/useBreathingMonitor";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useCalibrationData } from "@/features/calibration/useCalibrationData";
 import { useEyeSpeak } from "@/features/eyespeak/store";
@@ -282,13 +283,14 @@ export function SignalTriggers() {
         body: {
           action: "heartbeat",
           status: {
-            module: "companion",
+            module: Date.now() - breathingLatest.at < 5000 && breathingLatest.status ? "breathing" : "companion",
             camera: state === "on" && !document.hidden,
             face: !!s.analysis?.valid,
             hands: s.hands?.length ?? 0,
             posture: s.posture?.label ?? "",
             activity: s.activity ?? "",
             bpm: s.pulse?.bpm ?? null,
+            breathing: Date.now() - breathingLatest.at < 5000 ? breathingLatest.rate : null,
             calibrated: !!trained,
           },
         },

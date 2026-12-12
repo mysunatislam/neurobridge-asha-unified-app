@@ -1,0 +1,89 @@
+{
+ "note": "Simulation with the app's speller and Gaussian gaze error; not a measurement on people.",
+ "lookSeconds": 1.7000000000000002,
+ "phrases": [
+  "i need water",
+  "please call my daughter",
+  "my back hurts",
+  "turn off the light",
+  "i love you",
+  "i want to sit up",
+  "the pain is worse today",
+  "thank you"
+ ],
+ "runs": 400,
+ "bands": {
+  "9 tiles, error 0.060": {
+   "lookRight": 0.999,
+   "looksPerPhrase": 16.5,
+   "looksPerPhraseNoErrors": 16.5,
+   "secondsPerPhrase": 28.1,
+   "wordsPerMinute": 7.7,
+   "charsPerMinute": 33.1,
+   "unfinished": 0
+  },
+  "9 tiles, error 0.030": {
+   "lookRight": 1,
+   "looksPerPhrase": 16.5,
+   "looksPerPhraseNoErrors": 16.5,
+   "secondsPerPhrase": 28,
+   "wordsPerMinute": 7.8,
+   "charsPerMinute": 33.2,
+   "unfinished": 0
+  },
+  "6 tiles, error 0.110": {
+   "lookRight": 0.964,
+   "looksPerPhrase": 23.3,
+   "looksPerPhraseNoErrors": 20,
+   "secondsPerPhrase": 40.6,
+   "wordsPerMinute": 5.4,
+   "charsPerMinute": 22.9,
+   "unfinished": 0
+  },
+  "6 tiles, error 0.055": {
+   "lookRight": 1,
+   "looksPerPhrase": 20,
+   "looksPerPhraseNoErrors": 20,
+   "secondsPerPhrase": 34,
+   "wordsPerMinute": 6.4,
+   "charsPerMinute": 27.3,
+   "unfinished": 0
+  },
+  "2 tiles, error 0.180": {
+   "lookRight": 0.958,
+   "looksPerPhrase": 54.5,
+   "looksPerPhraseNoErrors": 44.9,
+   "secondsPerPhrase": 97.1,
+   "wordsPerMinute": 2.2,
+   "charsPerMinute": 9.6,
+   "unfinished": 0
+  },
+  "2 tiles, error 0.090": {
+   "lookRight": 1,
+   "looksPerPhrase": 44.9,
+   "looksPerPhraseNoErrors": 44.9,
+   "secondsPerPhrase": 76.4,
+   "wordsPerMinute": 2.8,
+   "charsPerMinute": 12.2,
+   "unfinished": 0
+  },
+  "6 tiles, error 0.123": {
+   "lookRight": 0.94,
+   "looksPerPhrase": 26.1,
+   "looksPerPhraseNoErrors": 20,
+   "secondsPerPhrase": 46.4,
+   "wordsPerMinute": 4.7,
+   "charsPerMinute": 20.1,
+   "unfinished": 0
+  },
+  "2 tiles, error 0.123": {
+   "lookRight": 0.994,
+   "looksPerPhrase": 46.6,
+   "looksPerPhraseNoErrors": 44.9,
+   "secondsPerPhrase": 79.8,
+   "wordsPerMinute": 2.7,
+   "charsPerMinute": 11.7,
+   "unfinished": 0
+  }
+ }
+}

@@ -7,6 +7,7 @@ import { Panel } from "@/components/dashboard/Panel";
 import { StatusPill } from "@/components/dashboard/StatusPill";
 import { Switch } from "@/components/dashboard/Switch";
 import { Button } from "@/components/ui/Button";
+import { PilotPanel } from "@/features/pilot/PilotPanel";
 import { sessionStore, useSession } from "@/features/session/store";
 import type { Settings } from "@/features/session/types";
 import { usePatientProfile } from "@/features/session/usePatientProfile";
@@ -78,6 +79,12 @@ export default function PatientSettings() {
               description="Asha asks if you need help after a sustained change in posture or expression."
             />
           </div>
+          <p className="mt-3 text-sm text-muted">
+            What is shared and with whom:{" "}
+            <a href="/privacy" className="text-brand underline">Privacy</a> ·{" "}
+            <a href="/terms" className="text-brand underline">Terms</a> ·{" "}
+            <a href="/disclaimer" className="text-brand underline">Medical disclaimer</a>
+          </p>
         </Panel>
 
         <Panel title="Caregiver connection" className="lg:col-span-2">
@@ -104,6 +111,8 @@ export default function PatientSettings() {
             </div>
           )}
         </Panel>
+
+        <PilotPanel />
       </div>
     </>
   );

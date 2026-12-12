@@ -14,4 +14,6 @@ export const EVENT_TEXT: Record<string, string> = {
   test: "Connection test",
   posture: "Sustained posture change · please check in",
   face_change: "Sustained facial movement change · please check in",
+  breathing: "Breathing monitor alert · please check now",
+  stillness: "No movement for a long time · please check in",
 };

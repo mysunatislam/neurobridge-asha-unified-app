@@ -66,7 +66,7 @@ export class Perception extends EventTarget {
     // EyeSpeak needs only the face model, as often as the device allows: a pose or hand pass on the
     // same frame delays the next face result, and gaze dwell needs steady results. The eye cursor
     // needs the same on every page, except pages that are about hands or the body.
-    const needsBody = name === "move" || name === "posture" || name === "fingerspeak" || name === "senseassist" || !!this.neuralHandActive;
+    const needsBody = name === "move" || name === "breathing" || name === "posture" || name === "fingerspeak" || name === "senseassist" || !!this.neuralHandActive;
     this.faceOnly = name === "eyespeak" || (!!this.gazeCursor && !needsBody);
     this.worker?.postMessage({
       type: "schedule",
@@ -434,7 +434,8 @@ export class Perception extends EventTarget {
     };
     this.emit("frame", this.snapshot);
     // Move, EyeSpeak and the eye cursor read raw landmarks (pose/hands, or the 478 face points with irises).
-    if (this.activeModule === "move" || this.activeModule === "eyespeak" || this.gazeCursor) this.emitLandmarks(d, analysis);
+    // Breathing reads the shoulder points to place its chest box.
+    if (this.activeModule === "move" || this.activeModule === "eyespeak" || this.activeModule === "breathing" || this.gazeCursor) this.emitLandmarks(d, analysis);
     this.draw();
   }
   /**
@@ -543,7 +544,7 @@ export class Perception extends EventTarget {
     if (!this.canvas.offsetParent) return;
     // Move draws its own exercise-aware overlay, and EyeSpeak its own eye and iris outline, both aligned
     // to the on-screen crop.
-    if (this.activeModule === "move" || this.activeModule === "eyespeak") {
+    if (this.activeModule === "move" || this.activeModule === "eyespeak" || this.activeModule === "breathing") {
       if (!this.overlayCleared) this.canvas.getContext("2d")?.clearRect(0, 0, this.canvas.width, this.canvas.height);
       this.overlayCleared = true;
       return;
