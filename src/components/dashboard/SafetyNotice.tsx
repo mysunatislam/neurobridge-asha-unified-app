@@ -40,7 +40,7 @@ export function SafetyNotice({ role }: { role: "patient" | "caregiver" }) {
       <button
         type="button"
         onClick={dismiss}
-        className="h-11 shrink-0 rounded-xl bg-brand px-5 text-sm font-medium text-white hover:bg-brand-hover"
+        className="h-11 shrink-0 rounded-xl bg-brand px-5 text-sm font-medium text-on-brand hover:bg-brand-hover"
       >
         {bn ? "বুঝেছি" : "I understand"}
       </button>

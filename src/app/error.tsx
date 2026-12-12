@@ -20,7 +20,7 @@ export default function ErrorPage({ error, retry }: { error: unknown; retry: () 
           If you need help now, use your usual way to call your caregiver. Asha is not an emergency service.
         </p>
         <div className="mt-8 flex flex-wrap gap-3">
-          <button type="button" onClick={() => retry()} className="rounded-xl bg-brand px-5 py-3 font-medium text-white hover:bg-brand-hover">
+          <button type="button" onClick={() => retry()} className="rounded-xl bg-brand px-5 py-3 font-medium text-on-brand hover:bg-brand-hover">
             Try again
           </button>
           <Link href="/dashboard/patient" className="rounded-xl border border-line bg-canvas px-5 py-3 font-medium text-ink hover:border-brand">
