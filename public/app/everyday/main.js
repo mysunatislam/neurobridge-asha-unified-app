@@ -383,7 +383,7 @@ async function privacy(host) {
     try {
       camera.stop();
       for (const name of await caches.keys())
-        if (name === "asha-live-v1" || name.startsWith("asha-pack-"))
+        if (/^asha-live-v\d+$/.test(name) || name.startsWith("asha-pack-"))
           await caches.delete(name);
       notify(
         "Cached vision downloads removed. Camera models will download again when needed.",

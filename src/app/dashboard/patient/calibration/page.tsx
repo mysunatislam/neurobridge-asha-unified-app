@@ -40,7 +40,7 @@ export default function CalibrationPage() {
               <p className="text-sm font-medium text-brand">
                 Step {view.index + 1} of {view.total}
               </p>
-              <p className="mt-2 text-xl leading-snug font-medium text-ink">{view.label}</p>
+              <p className="mt-2 text-xl leading-snug font-medium text-ink" data-testid="calibration-step">{view.label}</p>
               <div className="mt-4 h-2.5 overflow-hidden rounded-full bg-wash" role="progressbar" aria-valuenow={Math.round(view.progress * 100)} aria-valuemin={0} aria-valuemax={100}>
                 <div className="h-full bg-brand transition-[width]" style={{ width: `${view.progress * 100}%` }} />
               </div>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { PageHeader } from "@/components/dashboard/PageHeader";
 import { Panel } from "@/components/dashboard/Panel";
 import { StatusPill } from "@/components/dashboard/StatusPill";
@@ -98,6 +98,24 @@ export default function FingerSpeakPage() {
     return () => window.removeEventListener("message", onMessage);
   }, [cancel, confirm, instance, pending, propose, router, start, state]);
 
+  // The page is rendered on the server, so the studio starts loading before
+  // this page hydrates. A fast load posts "asha-hand-ready" before anyone is
+  // listening, and the studio then stayed hidden behind "Loading…" for good.
+  // A studio that has already loaded is adopted directly: on mount, and when
+  // its load event arrives after hydration.
+  const adoptStudio = useCallback(() => {
+    const win = frame.current?.contentWindow as StudioWindow | null;
+    if (!win?.ashaSharedFrame) return;
+    win.ashaSetTheme?.(currentTheme());
+    const body = frame.current?.contentDocument?.body;
+    if (body)
+      setHeight(
+        Math.min(12000, Math.max(700, Math.ceil(body.getBoundingClientRect().height) + 24)),
+      );
+    setReady(true);
+  }, []);
+  useEffect(adoptStudio, [adoptStudio]);
+
   // The studio keeps its own theme, so it has to be told when the person
   // changes theirs. The theme lives on the document element, so a mutation
   // observer on that attribute is the honest signal — it fires for the switch
@@ -161,6 +179,7 @@ export default function FingerSpeakPage() {
         )}
         <iframe
           ref={frame}
+          onLoad={adoptStudio}
           title="FingerSpeak gesture studio"
           src={`/neuroface/fingerspeak.html?embedded=1&profile=${encodeURIComponent(id)}`}
           allow="camera 'none'; microphone 'none'"

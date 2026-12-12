@@ -1,9 +1,14 @@
 import { createRequire } from "node:module";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 const require = createRequire(import.meta.url);
 const {
   chromium,
 } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
+// The cache name the service worker uses now, so a version bump cannot leave this test behind.
+const everydayCache = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8").match(
+  /EVERYDAY_CACHE = ['"]([^'"]+)['"]/,
+)[1];
 const base = process.env.EVERYDAY_TEST_URL || "http://127.0.0.1:4180";
 assert.ok(["127.0.0.1", "localhost"].includes(new URL(base).hostname));
 const browser = await chromium.launch({
@@ -20,10 +25,9 @@ try {
   await page.locator("#symptomForm").waitFor();
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.waitForFunction(
-    async () =>
-      !!(await caches.open("asha-everyday-v2")).match(
-        "/app/everyday/safety.js",
-      ),
+    async (name) =>
+      !!(await (await caches.open(name)).match("/app/everyday/safety.js")),
+    everydayCache,
   );
   await context.setOffline(true);
   await page.reload();

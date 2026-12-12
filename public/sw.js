@@ -39,7 +39,12 @@ self.addEventListener("activate", (event) =>
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k.startsWith("asha-shell-") && k !== SHELL_CACHE).map((k) => caches.delete(k))))
+      // Drop caches left by earlier versions (model packs from the registry are kept).
+      .then((keys) => {
+        const current = new Set([CACHE, SHELL_CACHE, EVERYDAY_CACHE]);
+        const old = keys.filter((k) => /^asha-(live|shell|everyday)-v\d+$/.test(k) && !current.has(k));
+        return Promise.all(old.map((k) => caches.delete(k)));
+      })
       .then(() => self.clients.claim()),
   ),
 );
