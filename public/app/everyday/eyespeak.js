@@ -527,6 +527,7 @@ export function mount(host, ctx) {
       data.landmarks,
       data.width,
       data.height,
+      data.eyes,
     );
     if (capture?.active) collect(features, data.timestamp);
     if (calibration || !gazeEnabled) return;
@@ -536,7 +537,7 @@ export function mount(host, ctx) {
       selection.textContent = features.reason;
       return;
     }
-    const point = predictGaze(model, features.values);
+    const point = predictGaze(model, features.values, { image: features.image });
     if (!point.valid) {
       dwell.update(null, data.timestamp, false);
       clearHighlights();
@@ -669,6 +670,7 @@ export function mount(host, ctx) {
       return;
     current.samples.push({
       features: [...features.values],
+      image: features.image,
       x: current.x,
       y: current.y,
       timestamp,

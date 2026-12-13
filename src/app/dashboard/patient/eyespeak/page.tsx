@@ -59,7 +59,7 @@ export default function EyeSpeakPage() {
   useEffect(() => () => eyeSpeakStore.set({ mode: null }), []);
 
   usePerceptionEvent<FrameLandmarks>("landmarks", (f) => {
-    const features = extractGazeFeatures(f.face, f.videoSize.width, f.videoSize.height) as Features;
+    const features = extractGazeFeatures(f.face, f.videoSize.width, f.videoSize.height, f.eyes) as Features;
     const t = f.faceAt ?? f.timestampMs;
     // How open the eyes are only matters to the calibration and the board.
     const c = consumer.current;
@@ -103,7 +103,7 @@ export default function EyeSpeakPage() {
   const predictions = useMemo(() => {
     if (!result) return [];
     return result.check
-      .map((s: Sample) => ({ s, p: predictGaze(result.model, s.features, { requireValidation: false }) as { valid: boolean; x?: number; y?: number; confidence?: number } }))
+      .map((s: Sample) => ({ s, p: predictGaze(result.model, s.features, { requireValidation: false, image: s.image ?? null }) as { valid: boolean; x?: number; y?: number; confidence?: number } }))
       .filter((x) => x.p.valid);
   }, [result]);
 
@@ -192,6 +192,19 @@ export default function EyeSpeakPage() {
                     {BOARD_LABEL[size]}
                   </dd>
                 </div>
+                {validation.source && (
+                  <div className="col-span-2">
+                    <dt className="text-sm text-muted">Read from</dt>
+                    <dd className="text-sm text-ink" data-testid="gaze-source">
+                      {validation.source === "eyes" ? "Pictures of your eyes and the face points" : "The face points"}
+                    </dd>
+                    {validation.eyesMeanError != null && validation.featuresMeanError != null && (
+                      <dd className="text-xs text-muted">
+                        At the 3 dots: face points alone {pct(validation.featuresMeanError)}, with pictures of your eyes {pct(validation.eyesMeanError)}
+                      </dd>
+                    )}
+                  </div>
+                )}
               </dl>
               {result && (
                 <svg viewBox="0 0 160 100" className="w-44 shrink-0 rounded-lg bg-wash ring-1 ring-line" role="img" aria-label="Where your looks landed around the three check dots">

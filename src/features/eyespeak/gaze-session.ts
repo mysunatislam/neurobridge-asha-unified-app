@@ -60,7 +60,7 @@ export class GazeSession {
     const blink = this.blink.update(frame.open, t) as Blink | null;
     if (!features.valid) return this.lost(t, features.reason, blink);
     if (!model) return { point: null, confidence: 0, blink, lost: false, reason: "" };
-    const p = predictGaze(model, features.values, { requireValidation: false }) as { valid: boolean; x?: number; y?: number; reason?: string; confidence?: number };
+    const p = predictGaze(model, features.values, { requireValidation: false, image: features.image ?? null }) as { valid: boolean; x?: number; y?: number; reason?: string; confidence?: number };
     if (!p.valid || p.x === undefined || p.y === undefined) return this.lost(t, p.reason ?? "", blink);
     // An observation that does not fit the calibration is not a look at
     // anything. It must not move the pointer or drive a selection, and it

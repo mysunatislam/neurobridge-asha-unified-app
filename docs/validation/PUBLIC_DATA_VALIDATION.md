@@ -218,6 +218,42 @@ A simulation with head movement (`EDGE_MARGIN` only) showed the same mechanism: 
 looks lost before, 4% after. Still single photos, 15 healthy adults: real use should confirm it,
 and 9 tiles stay out of reach for most people on a webcam.
 
+### Pictures of the eyes (2026-12-13)
+
+The camera engine now also cuts a 16 x 10 grey picture of each eye from the frame the face points
+came from, placed and levelled by the eye's corners (`public/engine/eye-crop.js`). Each person's
+calibration fits the pictures together with the face-point features (ridge regression,
+`gaze-engine.js`); nothing is learned from other people, so no model trained on this
+non-commercial set ships. Scored with `scripts/validation/gaze-eye-crops.mjs` and
+`eval-gaze-eyes.mjs`, which run the app's own code on the same 15 people.
+
+Two labellings. *Photo*: each calibration photo carries where that person really looked (as in
+`eval-gaze.mjs` above). *Dot*: it carries the dot it was taken for, as in the app, and the app's own
+target check runs. The dot labels are the honest comparison.
+
+| Measure (dot labels, the app's check) | Face points only | With eye pictures |
+| --- | --- | --- |
+| Error, mean / median / 90th percentile | 17.2% / 15.4% / 31.2% | **12.7% / 10.7% / 23.8%** |
+| Up-down / left-right | 13.3% / 8.2% | **9.5% / 6.4%** |
+| Right tile: halves / 6 / 9 tiles | 93.6% / 66.9% / 51.8% | **95.6% / 75.8% / 63.1%** |
+| People the check offers a board | 3 of 15 | **9 of 15** (one of them 6 tiles) |
+| Error mean with photo labels | 16.8% | 11.4% |
+
+- **The check decides per person.** Fitted from only nine dots, the pictures can interpolate worse
+  than good face points between them: drawn eyes with clean face points missed the check dots by
+  7.4% with pictures against 1.3% without. So the target check measures both on its three new dots
+  and keeps the pictures only when they were more accurate there (`validation.source`, shown on the
+  accuracy panel as "Read from"). On this set it kept them for 13 of 15 people.
+- **Tried and not kept:** blurring the pictures, 8 x 5 pictures, iris centres measured from the
+  pictures, and a non-linear (RBF) kernel were no better. A layer fitted on the other 14 people and
+  added to each person's calibration gained 0.4 points (11.6% to 11.2%, photo labels) and would ship
+  weights under this set's non-commercial licence, so it is not used.
+- **Limits.** Single photos of 15 healthy adults. Calibration photos around a dot vary more than
+  the video frames of one person resting on a dot, which is why the check, not this table, has the
+  last word for each person. The two settings (ridge 3e-4 per frame, face points at half weight)
+  were picked on half the people and scored on the other half (11.6%), then fixed for all. The
+  model version is now `asha-gaze-eyes-v3`; a remembered v2 calibration is not reused.
+
 ### Eye typing speed (simulation, 2026-12-03)
 
 There is no public data for eye typing on this board, so `scripts/validation/eye-typing-sim.mjs` drives the app's own speller the way a careful user would: type letters until the word is offered, take the word, delete a wrong letter, go back from a wrong group. Each look lands with a random gaze error. Each look takes the 1.1 s dwell plus 0.6 s to move and settle. Eight everyday phrases ("i need water", "please call my daughter" …), 400 runs each. **This estimates speed from the measured error; it is not a test with people.**

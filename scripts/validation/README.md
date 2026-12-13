@@ -20,3 +20,8 @@ face model on every image and video frame (ffmpeg or `ffmpeg-static` extracts fr
 deleted after each video), scores Asha's gaze calibration, blink counter, slow-blink click and
 triple-blink detectors, sweeps their limits with two-fold cross-validation, and writes
 `summary-eyes.json`.
+
+Eye pictures for EyeSpeak's gaze model: `node scripts/validation/gaze-eye-crops.mjs <workDir> <MPIIFaceGaze Data dir>`
+cuts both eyes from each photo as the camera engine does (needs `sharp`; `SHARP_MODULE` may point
+at it), then `node scripts/validation/eval-gaze-eyes.mjs`, run from the work dir, scores the gaze
+model with and without them through the app's own calibration, check and code.

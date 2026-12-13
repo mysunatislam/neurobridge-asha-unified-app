@@ -56,7 +56,7 @@ export function Calibration({ mode, model: existing, feed, onDone, onCancel }: {
       // this person's eyes look like when they are on it, so a frame that is
       // far from all of them is not a frame of this target.
       if (calibrationFrameIsOutlier(f.values, frames.map((s) => s.features))) return;
-      frames.push({ features: f.values, x: step.x, y: step.y });
+      frames.push({ features: f.values, image: f.image ?? null, x: step.x, y: step.y });
       first ??= t;
       last = t;
     });
@@ -72,7 +72,7 @@ export function Calibration({ mode, model: existing, feed, onDone, onCancel }: {
           done.current = true;
           feed(null);
           const validation = validateGazeModel(model.current, check.current) as Validation;
-          pilotLog("gaze_check", { meanError: validation.meanError, p90Error: validation.p90Error, passed: validation.passed, board: boardFor(validation), samples: validation.samples });
+          pilotLog("gaze_check", { meanError: validation.meanError, p90Error: validation.p90Error, passed: validation.passed, board: boardFor(validation), samples: validation.samples, source: validation.source, featuresMeanError: validation.featuresMeanError, eyesMeanError: validation.eyesMeanError });
           cb.current.onDone({ model: { ...model.current!, validation }, validation, check: check.current });
           return;
         }

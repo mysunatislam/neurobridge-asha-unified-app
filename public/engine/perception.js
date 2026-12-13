@@ -8,6 +8,7 @@ import { FaceAnalysis } from "./face-analysis.js";
 import { VitalSense, vitalROIs } from "./vitalsense.js";
 import { MODEL_THRESHOLDS } from "./model-thresholds.js";
 import { MotionMeter } from "./motion-meter.js";
+import { cropEyes } from "./eye-crop.js";
 import {
   cameraCode,
   cameraFailure,
@@ -115,6 +116,22 @@ export class Perception extends EventTarget {
       posePeriod: this.posePeriod,
       faceOnly: this.faceOnly,
     });
+  }
+  /** EyeSpeak and the eye cursor are the only readers of the eye pictures. */
+  wantsEyes() {
+    return this.activeModule === "eyespeak" || !!this.gazeCursor;
+  }
+  /**
+   * Both eyes as small grey pictures (eye-crop.js), from the frame these face points were found on:
+   * the copy kept for the worker, or the live video when the face model runs on this thread and the
+   * frame is still the one it read. Null when there is no such frame or no face.
+   */
+  eyePictures(d) {
+    const face = d.face?.faceLandmarks?.[0];
+    if (!face || !this.wantsEyes()) return null;
+    const width = this.video.videoWidth, height = this.video.videoHeight;
+    if (this.eyeFrame?.t === d.t) return cropEyes(this.eyeFrame.bitmap, face, width, height);
+    return this.worker ? null : cropEyes(this.video, face, width, height);
   }
   /** The eye cursor reads the face points on every page while it is on. */
   setGazeCursor(on) {
@@ -451,7 +468,13 @@ export class Perception extends EventTarget {
       this.workerFrameAt = t;
       try {
         if (this.worker) {
-          const bitmap = await createImageBitmap(this.video);
+          // EyeSpeak's gaze model also reads small pictures of the eyes. The face points come back
+          // a frame or two later, so the eyes are cut from a copy of this frame, not the live video;
+          // both snapshots are taken in the same moment, so they hold the same frame.
+          const wants = this.wantsEyes();
+          const [bitmap, copy] = await Promise.all([createImageBitmap(this.video), wants ? createImageBitmap(this.video) : null]);
+          this.eyeFrame?.bitmap.close();
+          this.eyeFrame = copy ? { t, bitmap: copy } : null;
           this.worker.postMessage({ type: "frame", bitmap, t }, [bitmap]);
         } else {
           const start = performance.now(),
@@ -616,6 +639,7 @@ export class Perception extends EventTarget {
       face: d.face.faceLandmarks?.[0] ?? null,
       faceAt: d.t,
       faceValid: !!analysis?.valid,
+      eyes: this.eyePictures(d),
       head: { yaw: analysis?.head?.yaw ?? 0, pitch: analysis?.head?.pitch ?? 0 },
       blendshapes: this.snapshot.blendshapes,
       hands,
@@ -891,6 +915,8 @@ export class Perception extends EventTarget {
     this.video.srcObject = null;
     this.worker?.terminate();
     this.worker = null;
+    this.eyeFrame?.bitmap.close();
+    this.eyeFrame = null;
     this.handWorker?.terminate();
     this.handWorker = null;
     this.handBusy = false;

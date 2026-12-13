@@ -5,13 +5,13 @@ const CACHE = "asha-live-v2";
 const SHELL_CACHE = "asha-shell-v1";
 const OFFLINE_PAGE = "/offline.html";
 const SHELL_PAGES = /^\/(dashboard(\/.*)?|privacy|terms|disclaimer)?$/;
-const EVERYDAY_CACHE = 'asha-everyday-v3';
+const EVERYDAY_CACHE = 'asha-everyday-v4';
 const EVERYDAY_ASSETS = ['/everyday.html', '/app/everyday/main.js', '/app/everyday/style.css', '/app/everyday/fonts.css',
   '/app/asha-tokens.css', '/app/asha-fonts.css',
   '/fonts/figtree-latin.woff2', '/fonts/figtree-latin-ext.woff2', '/fonts/fraunces-latin.woff2', '/fonts/fraunces-latin-ext.woff2', '/fonts/anek-bangla-latin.woff2', '/fonts/anek-bangla-bangla.woff2',
   '/app/everyday/contracts.js', '/app/everyday/evidence.js', '/app/everyday/platform.js', '/app/everyday/model-registry.js',
   '/app/everyday/safety.js', '/app/everyday/companion-safety.js', '/app/everyday/care.js', '/app/everyday/clinic.js', '/app/everyday/nutrition.js', '/app/everyday/foods.js',
-  '/app/everyday/move.js', '/app/everyday/move-engine.js', '/app/everyday/eyespeak.js', '/app/everyday/gaze-engine.js',
+  '/app/everyday/move.js', '/app/everyday/move-engine.js', '/app/everyday/eyespeak.js', '/app/everyday/gaze-engine.js', '/engine/eye-crop.js',
   '/app/speech-capture.js', '/engine/speech-capture.js', '/engine/uuid.js', '/engine/camera-support.js',
   '/app/nutrition/catalogue/index.js', '/app/nutrition/catalogue/records.js', '/app/nutrition/catalogue/recipes.js',
   '/app/nutrition/engine.js', '/app/nutrition/portion.js',

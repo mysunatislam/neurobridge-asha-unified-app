@@ -6,7 +6,8 @@ import { GAZE_MODEL_VERSION } from "./gaze";
 import type { GazeModel } from "./gaze";
 
 // The calibration lives in memory for this visit. It is kept on the device only if the person
-// chooses "Remember": numbers derived from eye positions plus the screen size, never video.
+// chooses "Remember": numbers derived from eye positions and, when the camera sent them, from 16 x 10
+// grey pictures of the eyes (including their average), plus the screen size; never video.
 // A remembered calibration must pass the 3-point check again before it can select anything.
 
 const KEY = "eyespeak_v1";

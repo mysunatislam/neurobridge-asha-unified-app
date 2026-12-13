@@ -16,6 +16,10 @@
 
 The browser suite verifies ciphertext in IndexedDB, incorrect passphrase rejection, lock/unlock, export payload, deletion and explicit clinic record sharing. Security tests cover consent-write races, deletion failures, tenant/role/patient isolation and expiry. Physical-device, accessibility and external security review remain pending.
 
+## EyeSpeak eye pictures
+
+While EyeSpeak or the eye cursor is on, the camera engine cuts a 16 x 10 grey picture of each eye from the frame the face points came from (`public/engine/eye-crop.js`). The pictures go to the gaze model in the same event as the face points and are never stored or sent. A calibration fitted from them holds numbers derived from the calibration frames, including the average evened-out picture of each eye at that 16 x 10 size. It is kept in memory for the visit, or in this browser's local storage only if the person turns on "Remember this calibration on this device"; turning that off or clearing the site's data removes it. Nothing else of the pictures is kept, and nothing is shared with caregivers or clinicians.
+
 ## Nutrition V5 (dashboard)
 
 Camera frames and uploaded photos are processed on the device in a worker and are never uploaded or stored. An uploaded photo is redrawn onto a canvas (at most 1280 px), which drops its location, camera and time metadata; that copy is only held in memory for the current meal. Meal logs (answers, numbers, source ids, model id, capture method; no photo) are kept in this browser's local storage under `asha_live_nutrition_v5`, with export, per-meal delete and delete-all. "Ask ASHA about this meal" only types a question into Talk to Asha; nothing is sent until the person presses Send, under the existing cloud consent. No nutrition data is shared with caregivers or clinicians. The 7-day energy chart under the meal log is drawn in the browser from that same local log; it sends nothing.

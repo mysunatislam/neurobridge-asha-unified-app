@@ -208,7 +208,7 @@ export function EyeCursor() {
       // The picker takes the eyes while it is open.
       if (eyeSpeakStore.get().picking) return;
       const t = f.faceAt ?? f.timestampMs;
-      const features = extractGazeFeatures(f.face, f.videoSize.width, f.videoSize.height) as Features;
+      const features = extractGazeFeatures(f.face, f.videoSize.width, f.videoSize.height, f.eyes) as Features;
       const step = session.step({ features, t, open: eyeOpenness(f.face, f.videoSize.width, f.videoSize.height) }, model);
       const b = step.blink;
       if (b && byBlink) {

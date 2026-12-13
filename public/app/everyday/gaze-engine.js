@@ -5,7 +5,23 @@
 // picked on half of them, scored on the other half) the up-down error fell from 0.160 to 0.130 of
 // the screen and the right tile on 6 tiles rose from 62.7% to 68.1%
 // (docs/validation/PUBLIC_DATA_VALIDATION.md). A v1 calibration has 7 features and is not reused.
-export const GAZE_MODEL_VERSION = "asha-gaze-ridge-v2";
+// v3 adds small grey pictures of both eyes (public/engine/eye-crop.js), when the camera engine sends
+// them. Each person's calibration fits the pictures together with the features above, so nothing is
+// learned from other people. With the same protocol the average error fell from 16.8% to 11.6% of the
+// screen, up-down from 13.1% to 8.7%, and the right tile on 9 tiles rose from 52.7% to 68.8%.
+// Pictures fitted from only nine dots can also interpolate worse than good features, so the target
+// check measures both on its three new dots and keeps the pictures only when they did better for this
+// person (validation.source). A frame without pictures still gets a point from the features alone.
+export const GAZE_MODEL_VERSION = "asha-gaze-eyes-v3";
+/** Pixels per eye picture; the camera engine's EYE_CROP must match. */
+export const EYE_IMAGE = { width: 16, height: 10 };
+const IMAGE_SIZE = 2 * EYE_IMAGE.width * EYE_IMAGE.height;
+// Picked on MPIIFaceGaze (half the people, scored on the other half): ridge 1e-4 to 3e-4 per sample,
+// the features at half the weight of the pictures. The stronger end is kept for noisier video.
+const IMAGE_RIDGE = 3e-4;
+const FEATURE_WEIGHT_WITH_IMAGE = 0.5;
+// The picture model is fitted only when nearly every calibration frame had pictures.
+const IMAGE_SHARE = 0.9;
 const FEATURE_COUNT = 9;
 // Feature order: right iris x, y; left iris x, y; nose x, y; roll; right lid, left lid.
 const IRIS_FEATURES = 4;
@@ -38,8 +54,43 @@ export const CHECK_TARGETS = [
   [0.38, 0.73],
 ];
 
-/** Iris positions within each rotated eye, head offsets and roll, and how open each eye is. */
-export function extractGazeFeatures(landmarks, width = 640, height = 480) {
+/**
+ * The camera engine's eye pictures ({ width, height, pixels }: grey 0-255, one eye after the other)
+ * as the vector the gaze model reads: each eye's brightness and contrast evened out, so a lamp or a
+ * cloud changes nothing. Null when there are none, they have the wrong size, or an eye is a flat
+ * patch (covered, dark, or cut off by the frame edge).
+ * @param {{ width: number, height: number, pixels: ArrayLike<number> } | null | undefined} eyes
+ * @returns {number[] | null}
+ */
+export function eyeImageVector(eyes) {
+  const { width, height, pixels } = eyes ?? {};
+  if (width !== EYE_IMAGE.width || height !== EYE_IMAGE.height || !pixels || pixels.length !== IMAGE_SIZE)
+    return null;
+  const out = new Array(IMAGE_SIZE), half = IMAGE_SIZE / 2, scale = 1 / Math.sqrt(IMAGE_SIZE);
+  for (let start = 0; start < IMAGE_SIZE; start += half) {
+    let mean = 0;
+    for (let i = start; i < start + half; i++) {
+      if (!Number.isFinite(pixels[i])) return null;
+      mean += pixels[i] / half;
+    }
+    let variance = 0;
+    for (let i = start; i < start + half; i++) variance += (pixels[i] - mean) ** 2 / half;
+    const deviation = Math.sqrt(variance);
+    if (deviation < 2) return null;
+    for (let i = start; i < start + half; i++) out[i] = ((pixels[i] - mean) / deviation) * scale;
+  }
+  return out;
+}
+
+/**
+ * Iris positions within each rotated eye, head offsets and roll, and how open each eye is; and, when
+ * the camera engine sent them, the eye pictures as `image` (null otherwise).
+ * @param {{ x: number, y: number, z?: number }[] | null | undefined} landmarks
+ * @param {number} [width]
+ * @param {number} [height]
+ * @param {{ width: number, height: number, pixels: ArrayLike<number> } | null} [eyes]
+ */
+export function extractGazeFeatures(landmarks, width = 640, height = 480, eyes = null) {
   const invalid = (reason) => ({ valid: false, reason });
   if (!Array.isArray(landmarks) || landmarks.length < 478)
     return invalid(
@@ -113,6 +164,77 @@ export function extractGazeFeatures(landmarks, width = 640, height = 480) {
     valid: true,
     values: [right.x, right.y, left.x, left.y, nx, ny, roll, right.openness, left.openness],
     openness: Math.min(right.openness, left.openness),
+    image: eyeImageVector(eyes),
+  };
+}
+
+const hasImage = (sample) =>
+  Array.isArray(sample?.image) && sample.image.length === IMAGE_SIZE && sample.image.every(Number.isFinite);
+
+/** The vector the picture model reads: the pictures, then the features scaled by the calibration. */
+function imageModelInput(model, features, image) {
+  const weight = FEATURE_WEIGHT_WITH_IMAGE / Math.sqrt(FEATURE_COUNT);
+  return [...image, ...features.map((value, index) => (weight * (value - model.mean[index])) / model.scale[index])];
+}
+
+/** Solves (A) x = b for each b, A symmetric positive definite (the ridge normal equations). */
+function solveSymmetric(matrix, rhs) {
+  const n = matrix.length, lower = matrix.map(() => new Float64Array(n));
+  for (let i = 0; i < n; i++)
+    for (let j = 0; j <= i; j++) {
+      let sum = matrix[i][j];
+      for (let k = 0; k < j; k++) sum -= lower[i][k] * lower[j][k];
+      if (i === j) {
+        if (!(sum > 1e-12)) throw new Error("Calibration could not be fitted. Capture it again.");
+        lower[i][i] = Math.sqrt(sum);
+      } else lower[i][j] = sum / lower[j][j];
+    }
+  return rhs.map((b) => {
+    const y = new Float64Array(n), x = new Float64Array(n);
+    for (let i = 0; i < n; i++) {
+      let sum = b[i];
+      for (let k = 0; k < i; k++) sum -= lower[i][k] * y[k];
+      y[i] = sum / lower[i][i];
+    }
+    for (let i = n - 1; i >= 0; i--) {
+      let sum = y[i];
+      for (let k = i + 1; k < n; k++) sum -= lower[k][i] * x[k];
+      x[i] = sum / lower[i][i];
+    }
+    return x;
+  });
+}
+
+const round = (value) => Number(value.toPrecision(6));
+
+/** Ridge regression from pictures and features to the screen, on this person's calibration frames. */
+function fitImageModel(model, samples) {
+  const rows = samples.map((sample) => imageModelInput(model, sample.features, sample.image));
+  const n = rows.length, size = rows[0].length;
+  const mean = new Float64Array(size);
+  for (const row of rows) for (let i = 0; i < size; i++) mean[i] += row[i] / n;
+  const target = { x: average(samples.map((s) => s.x)), y: average(samples.map((s) => s.y)) };
+  const normal = Array.from({ length: size }, () => new Float64Array(size));
+  const rhsX = new Float64Array(size), rhsY = new Float64Array(size);
+  rows.forEach((row, r) => {
+    const centred = row.map((value, i) => value - mean[i]);
+    for (let i = 0; i < size; i++) {
+      const value = centred[i];
+      rhsX[i] += value * (samples[r].x - target.x);
+      rhsY[i] += value * (samples[r].y - target.y);
+      for (let j = 0; j <= i; j++) normal[i][j] += value * centred[j];
+    }
+  });
+  for (let i = 0; i < size; i++) {
+    for (let j = 0; j < i; j++) normal[j][i] = normal[i][j];
+    normal[i][i] += IMAGE_RIDGE * n;
+  }
+  const [wx, wy] = solveSymmetric(normal, [rhsX, rhsY]);
+  return {
+    mean: Array.from(mean, round),
+    weights: { x: Array.from(wx, round), y: Array.from(wy, round) },
+    target: { x: round(target.x), y: round(target.y) },
+    samples: n,
   };
 }
 
@@ -162,7 +284,17 @@ function solve(matrix, rhs) {
   return rows.map((row) => row[size]);
 }
 
-function fittedPoint(model, features) {
+function fittedPoint(model, features, image = null) {
+  if (model.image && Array.isArray(image) && image.length === IMAGE_SIZE) {
+    const input = imageModelInput(model, features, image);
+    let x = model.image.target.x, y = model.image.target.y;
+    for (let i = 0; i < input.length; i++) {
+      const centred = input[i] - model.image.mean[i];
+      x += model.image.weights.x[i] * centred;
+      y += model.image.weights.y[i] * centred;
+    }
+    return { x, y };
+  }
   const vector = [
     1,
     ...features.map(
@@ -243,8 +375,21 @@ export function fitGazeModel(observations, { ridge = 0.05 } = {}) {
     return (point.x - sample.x) ** 2 + (point.y - sample.y) ** 2;
   });
   model.fitError = Math.sqrt(average(squared));
+  const pictured = samples.filter(hasImage);
+  if (pictured.length >= Math.max(30, samples.length * IMAGE_SHARE)) {
+    model.image = fitImageModel(model, pictured);
+    model.image.fitError = Math.sqrt(
+      average(pictured.map((sample) => {
+        const point = fittedPoint(model, sample.features, sample.image);
+        return (point.x - sample.x) ** 2 + (point.y - sample.y) ** 2;
+      })),
+    );
+  }
   return model;
 }
+
+/** True when this calibration reads the eye pictures (frames without them use the features alone). */
+export const modelUsesEyeImages = (model) => !!model?.image;
 
 // The shape of a model does not change once it is fitted, so it is checked once per model rather
 // than once per camera frame.
@@ -273,7 +418,15 @@ function modelShapeIsValid(model) {
         Array.isArray(row) &&
         row.length === FEATURE_COUNT + 1 &&
         row.every(Number.isFinite),
-    );
+    ) &&
+    (model.image === undefined ||
+      (Array.isArray(model.image?.mean) &&
+        model.image.mean.length === IMAGE_SIZE + FEATURE_COUNT &&
+        [model.image.mean, model.image.weights?.x, model.image.weights?.y].every(
+          (row) => Array.isArray(row) && row.length === IMAGE_SIZE + FEATURE_COUNT && row.every(Number.isFinite),
+        ) &&
+        Number.isFinite(model.image.target?.x) &&
+        Number.isFinite(model.image.target?.y)));
   modelShapes.set(model, ok);
   return ok;
 }
@@ -426,10 +579,15 @@ export function calibrationFrameIsOutlier(features, captured) {
  */
 export const EDGE_MARGIN = 0.2;
 
+/**
+ * @param {any} model
+ * @param {number[]} features
+ * @param {{ requireValidation?: boolean, edgeMargin?: number, image?: number[] | null }} [options]
+ */
 export function predictGaze(
   model,
   features,
-  { requireValidation = true, edgeMargin = EDGE_MARGIN } = {},
+  { requireValidation = true, edgeMargin = EDGE_MARGIN, image = null } = {},
 ) {
   const modelShapeValid =
     modelShapeIsValid(model) &&
@@ -480,7 +638,9 @@ export function predictGaze(
           "Your head or eyes moved outside calibration. Recalibrate if needed.",
       };
   }
-  const raw = fittedPoint(model, features);
+  // The target check decides, per person, whether the pictures are used at all.
+  const fromImage = !!model.image && hasImage({ image }) && model.validation?.source !== "features";
+  const raw = fittedPoint(model, features, fromImage ? image : null);
   const margin = Number.isFinite(edgeMargin) ? Math.max(0, edgeMargin) : 0;
   if (
     !Number.isFinite(raw.x) ||
@@ -500,6 +660,8 @@ export function predictGaze(
     ...point,
     // True when the point was past the edge and has been pulled back onto it.
     atEdge: point.x !== raw.x || point.y !== raw.y,
+    // Whether this point came from the eye pictures or from the features alone.
+    source: fromImage ? "eyes" : "features",
     error: model.validation?.p90Error ?? null,
     // How well this observation fits the calibration. Additive: `valid` and
     // `error` mean exactly what they meant before.
@@ -519,22 +681,36 @@ export function validateGazeModel(model, observations) {
     throw new Error(
       "The target check needs three targets with six usable observations each.",
     );
-  const errors = samples
-    .map((sample) => {
-      const point = predictGaze(model, sample.features, {
-        requireValidation: false,
-      });
-      return point.valid
-        ? Math.hypot(point.x - sample.x, point.y - sample.y)
-        : 1;
-    })
-    .sort((a, b) => a - b);
-  const meanError = average(errors),
-    p90Error = errors[Math.ceil(errors.length * 0.9) - 1];
+  // Measured as if no check had happened yet, so an earlier check's choice does not decide this one.
+  const fresh = { ...model, validation: null };
+  const measure = (withPictures) => {
+    const errors = samples
+      .map((sample) => {
+        const point = predictGaze(fresh, sample.features, {
+          requireValidation: false,
+          image: withPictures ? sample.image ?? null : null,
+        });
+        return point.valid
+          ? Math.hypot(point.x - sample.x, point.y - sample.y)
+          : 1;
+      })
+      .sort((a, b) => a - b);
+    return { meanError: average(errors), p90Error: errors[Math.ceil(errors.length * 0.9) - 1] };
+  };
+  const features = measure(false);
+  // The pictures are kept only when the check had them and they were more accurate on its new dots.
+  const pictured = !!model.image && samples.filter(hasImage).length >= samples.length * IMAGE_SHARE;
+  const eyes = pictured ? measure(true) : null;
+  const useEyes = !!eyes && eyes.meanError < features.meanError;
+  const { meanError, p90Error } = useEyes ? eyes : features;
   return {
     passed: meanError <= 0.06 && p90Error <= 0.09,
     meanError,
     p90Error,
+    source: useEyes ? "eyes" : "features",
+    // Both results, so a person (or a pilot log) can see what the pictures changed.
+    featuresMeanError: features.meanError,
+    eyesMeanError: eyes?.meanError ?? null,
     targets: groups.size,
     samples: samples.length,
     checkedAt: new Date().toISOString(),

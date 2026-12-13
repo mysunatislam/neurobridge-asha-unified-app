@@ -7,22 +7,27 @@ import type { NeedKind } from "@/features/requests/needs";
 import {
   CHECK_TARGETS,
   DwellSelector,
+  EYE_IMAGE,
   GAZE_MODEL_VERSION,
   MIN_GAZE_CONFIDENCE,
   calibrationFrameIsOutlier,
   calibrationTargets,
   extractGazeFeatures,
+  eyeImageVector,
   fitGazeModel,
   gazeConfidence,
+  modelUsesEyeImages,
   predictGaze,
   validateGazeModel,
 } from "../../../public/app/everyday/gaze-engine.js";
 
-export { CHECK_TARGETS, DwellSelector, GAZE_MODEL_VERSION, MIN_GAZE_CONFIDENCE, calibrationFrameIsOutlier, calibrationTargets, extractGazeFeatures, fitGazeModel, gazeConfidence, predictGaze, validateGazeModel };
+export { CHECK_TARGETS, DwellSelector, EYE_IMAGE, GAZE_MODEL_VERSION, MIN_GAZE_CONFIDENCE, calibrationFrameIsOutlier, calibrationTargets, extractGazeFeatures, eyeImageVector, fitGazeModel, gazeConfidence, modelUsesEyeImages, predictGaze, validateGazeModel };
 
-export type Features = { valid: true; values: number[]; openness: number } | { valid: false; reason: string };
-export type Sample = { features: number[]; x: number; y: number };
-export type Validation = { passed: boolean; meanError: number; p90Error: number; targets: number; samples: number; checkedAt: string };
+/** `image`: the eye pictures as the model reads them, when the camera engine sent them (else null). */
+export type Features = { valid: true; values: number[]; openness: number; image?: number[] | null } | { valid: false; reason: string };
+export type Sample = { features: number[]; image?: number[] | null; x: number; y: number };
+/** `source`: whether this person's check found the eye pictures more accurate than the face points alone. */
+export type Validation = { passed: boolean; meanError: number; p90Error: number; targets: number; samples: number; checkedAt: string; source?: "eyes" | "features"; featuresMeanError?: number; eyesMeanError?: number | null };
 export type GazeModel = { version: string; validation: Validation | null; fitError?: number; samples: number; targets: number; createdAt: string; [k: string]: unknown };
 
 /** Fractions of the screen. Each board needs the person's 90th-percentile error to stay inside its tiles. */

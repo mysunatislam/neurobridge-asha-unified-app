@@ -101,6 +101,8 @@ export type FrameLandmarks = {
   face: Landmark[] | null;
   faceAt: number;
   faceValid: boolean;
+  /** EyeSpeak and the eye cursor: both eyes as 16 x 10 grey pictures from this frame (public/engine/eye-crop.js). */
+  eyes?: { width: number; height: number; pixels: Uint8Array } | null;
   head: { yaw: number; pitch: number };
   blendshapes?: Record<string, number>;
   hands: { landmarks: Landmark[]; handedness: string | null; score: number | null }[];

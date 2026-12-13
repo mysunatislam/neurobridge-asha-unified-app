@@ -1,5 +1,6 @@
 import { MODEL_REGISTRY, verifyModel } from "./model-registry.js";
 import { cameraSupport, cameraFailure } from "../../engine/camera-support.js";
+import { cropEyes } from "../../engine/eye-crop.js";
 
 export function deviceCapabilities() {
   return {
@@ -198,6 +199,12 @@ export class CameraManager extends EventTarget {
               height: this.video.videoHeight,
               blendshapes: result.faceBlendshapes?.[0]?.categories,
               matrix: result.facialTransformationMatrixes?.[0],
+              // EyeSpeak's gaze model also reads small pictures of the eyes, cut from this same
+              // frame (the face model has just read it on this thread).
+              eyes:
+                task === "face" && landmarks
+                  ? cropEyes(this.video, landmarks, this.video.videoWidth, this.video.videoHeight)
+                  : null,
             };
             this.draw(frame);
             callback(frame);
