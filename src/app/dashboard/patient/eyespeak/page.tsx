@@ -11,7 +11,7 @@ import { Calibration } from "@/features/eyespeak/Calibration";
 import type { CalibrationResult, Feed } from "@/features/eyespeak/Calibration";
 import { eyeOpenness } from "@/features/eyespeak/cursor-logic.js";
 import { EyeOverlay } from "@/features/eyespeak/EyeOverlay";
-import { BOARD_LABEL, BOARD_LIMITS, boardFor, cursorOk, extractGazeFeatures, predictGaze } from "@/features/eyespeak/gaze";
+import { BOARD_LABEL, BOARD_LIMITS, EyeRange, boardFor, cursorOk, extractGazeFeatures, predictGaze } from "@/features/eyespeak/gaze";
 import type { Features, Sample } from "@/features/eyespeak/gaze";
 import { eyeSpeakStore, screenChanged, useEyeSpeak } from "@/features/eyespeak/store";
 import type { BoardKind, CursorClick } from "@/features/eyespeak/store";
@@ -50,6 +50,13 @@ export default function EyeSpeakPage() {
     consumer.current = c;
   }, []);
   const [live, setLive] = useState<{ valid: boolean; reason: string; x: number; y: number } | null>(null);
+  // The raw eye dot is scaled to this person's own range: their calibration's edge dots, or before
+  // one, how far their eyes have moved in the last few seconds.
+  const range = useRef(new EyeRange());
+  const latestModel = useRef(model);
+  useEffect(() => {
+    latestModel.current = model;
+  }, [model]);
   const lastUi = useRef(0);
   // Face results per second, shown so a slow device is visible (gaze selection needs steady results).
   const rate = useRef({ last: 0, fps: 0 });
@@ -64,6 +71,7 @@ export default function EyeSpeakPage() {
     // How open the eyes are only matters to the calibration and the board.
     const c = consumer.current;
     if (c) c(features, t, eyeOpenness(f.face, f.videoSize.width, f.videoSize.height));
+    const dot = features.valid ? range.current.point(features.values, t, latestModel.current) : null;
     const r = rate.current;
     if (r.last && t > r.last) r.fps = r.fps ? r.fps * 0.9 + (1000 / (t - r.last)) * 0.1 : 1000 / (t - r.last);
     r.last = t;
@@ -71,11 +79,8 @@ export default function EyeSpeakPage() {
     if (now - lastUi.current < 100) return;
     lastUi.current = now;
     setFps(Math.round(r.fps));
-    if (features.valid) {
-      const [rx, ry, lx, ly] = features.values;
-      // Looking toward the left of the screen moves both irises toward the image's right.
-      setLive({ valid: true, reason: "", x: Math.max(0, Math.min(1, 0.5 - 2.5 * ((rx + lx) / 2))), y: Math.max(0, Math.min(1, 0.5 + 4 * ((ry + ly) / 2))) });
-    } else setLive({ valid: false, reason: features.reason, x: 0.5, y: 0.5 });
+    if (features.valid && dot) setLive({ valid: true, reason: "", x: dot.x, y: dot.y });
+    else setLive({ valid: false, reason: features.valid ? "" : features.reason, x: 0.5, y: 0.5 });
   }, camera === "on");
 
   const tracking = camera === "on" && !!live?.valid;
@@ -134,10 +139,10 @@ export default function EyeSpeakPage() {
             </span>
           </p>
           <div className="flex items-center gap-3">
-            <div className="relative h-14 w-24 rounded-lg bg-wash ring-1 ring-line" aria-hidden="true">
-              {tracking && <span data-testid="raw-eye-dot" className="absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-brand transition-all duration-100" style={{ left: pct(live!.x), top: pct(live!.y) }} />}
+            <div className="relative h-24 w-40 rounded-lg bg-wash ring-1 ring-line" aria-hidden="true">
+              {tracking && <span data-testid="raw-eye-dot" className="absolute size-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-brand transition-all duration-100" style={{ left: pct(live!.x), top: pct(live!.y) }} />}
             </div>
-            <p className="max-w-40 text-xs text-muted">Raw eye position. Look left and right: the dot follows.</p>
+            <p className="max-w-44 text-xs text-muted">Raw eye position, scaled to how far your eyes move. Look left, right, up and down: the dot follows.</p>
           </div>
         </div>
       </section>
@@ -146,7 +151,7 @@ export default function EyeSpeakPage() {
         <h2 id="cal-title" className="text-base font-semibold text-ink">
           2. Calibrate
         </h2>
-        <p className="mt-0.5 mb-3 text-sm text-muted">Look at 12 dots, one at a time, for about 25 seconds. The last 3 dots measure how accurate gaze is for you, on this screen.</p>
+        <p className="mt-0.5 mb-3 text-sm text-muted">Look at 13 dots, one at a time, for about 27 seconds. The dot in the centre lines your gaze up, and the last 3 dots measure how accurate gaze is for you, on this screen.</p>
         {problem && (
           <p className="mb-3 rounded-xl bg-warn-soft px-4 py-3 text-sm text-warn ring-1 ring-warn-line" role="alert">
             Calibration stopped: {problem}

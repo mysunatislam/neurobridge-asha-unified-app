@@ -8,6 +8,7 @@ import {
   CHECK_TARGETS,
   DwellSelector,
   EYE_IMAGE,
+  EyeRange,
   GAZE_MODEL_VERSION,
   MIN_GAZE_CONFIDENCE,
   calibrationFrameIsOutlier,
@@ -16,12 +17,13 @@ import {
   eyeImageVector,
   fitGazeModel,
   gazeConfidence,
+  measureDrift,
   modelUsesEyeImages,
   predictGaze,
   validateGazeModel,
 } from "../../../public/app/everyday/gaze-engine.js";
 
-export { CHECK_TARGETS, DwellSelector, EYE_IMAGE, GAZE_MODEL_VERSION, MIN_GAZE_CONFIDENCE, calibrationFrameIsOutlier, calibrationTargets, extractGazeFeatures, eyeImageVector, fitGazeModel, gazeConfidence, modelUsesEyeImages, predictGaze, validateGazeModel };
+export { CHECK_TARGETS, DwellSelector, EYE_IMAGE, EyeRange, GAZE_MODEL_VERSION, MIN_GAZE_CONFIDENCE, calibrationFrameIsOutlier, calibrationTargets, extractGazeFeatures, eyeImageVector, fitGazeModel, gazeConfidence, measureDrift, modelUsesEyeImages, predictGaze, validateGazeModel };
 
 /** `image`: the eye pictures as the model reads them, when the camera engine sent them (else null). */
 export type Features = { valid: true; values: number[]; openness: number; image?: number[] | null } | { valid: false; reason: string };

@@ -3,10 +3,13 @@ import assert from "node:assert/strict";
 import {
   CHECK_TARGETS,
   DwellSelector,
+  EyeRange,
+  MAX_DRIFT,
   calibrationFrameIsOutlier,
   calibrationTargets,
   extractGazeFeatures,
   fitGazeModel,
+  measureDrift,
   predictGaze,
   validateGazeModel,
 } from "../public/app/everyday/gaze-engine.js";
@@ -131,6 +134,12 @@ test("EyeSpeak supports five, nine and sixteen targets with full screen coverage
     const points = calibrationTargets(count);
     assert.equal(points.length, count);
     assert.equal(new Set(points.map(String)).size, count);
+    // The outer dots reach the screen's edges, so each person's own edge is measured, not extrapolated.
+    for (const axis of [0, 1]) {
+      const values = points.map((point) => point[axis]);
+      assert.ok(Math.min(...values) <= 0.05 && Math.min(...values) > 0, `count ${count}: near edge`);
+      assert.ok(Math.max(...values) >= 0.95 && Math.max(...values) < 1, `count ${count}: far edge`);
+    }
   }
   assert.throws(() => calibrationTargets(7));
 });
@@ -224,4 +233,54 @@ test("a captured frame far from the rest of its target is not a frame of that ta
     calibrationFrameIsOutlier(lookingElsewhere, captured.slice(0, 3).map((f) => f.features)),
     false,
   );
+});
+
+test("the centre dot lines up a calibration whose points all sit to one side, and the check then measures it", () => {
+  const model = fitGazeModel(samples(calibrationTargets(9)));
+  // After calibrating, the head turns a little: every look now reads 0.18 further right.
+  const shifted = (targets) => samples(targets).map((s) => ({ ...s, features: features(s.x + 0.18, s.y) }));
+  const before = validateGazeModel(model, shifted(CHECK_TARGETS));
+  assert.ok(before.meanError > 0.15, "the shift shows in the check");
+  const drift = measureDrift(model, shifted([[0.5, 0.5]]));
+  assert.ok(Math.abs(drift.features.x - 0.18) < 0.01);
+  assert.ok(Math.abs(drift.features.y) < 0.01);
+  const lined = { ...model, drift };
+  const after = validateGazeModel(lined, shifted(CHECK_TARGETS));
+  assert.ok(after.meanError < 0.01, "measured on the check's own dots, after the correction");
+  lined.validation = after;
+  const point = predictGaze(lined, features(0.4 + 0.18, 0.6));
+  assert.ok(Math.abs(point.x - 0.4) < 0.01 && Math.abs(point.y - 0.6) < 0.01);
+});
+
+test("a centre-dot shift too large to be drift, or too few frames, is not used", () => {
+  const model = fitGazeModel(samples(calibrationTargets(9)));
+  const away = samples([[0.5, 0.5]]).map((s) => ({ ...s, features: features(s.x + MAX_DRIFT + 0.1, s.y) }));
+  assert.equal(measureDrift(model, away).features, null);
+  assert.throws(() => measureDrift(model, samples([[0.5, 0.5]]).slice(0, 5)));
+});
+
+test("the calibration keeps where this person's eyes were at its edge dots", () => {
+  const model = fitGazeModel(samples(calibrationTargets(9)));
+  const [near, far] = [0.05, 0.95];
+  assert.equal(model.reach.minX, near);
+  assert.equal(model.reach.maxX, far);
+  assert.ok(Math.abs(model.reach.left - features(near, 0.5)[0] * 0.5 - features(near, 0.5)[2] * 0.5) < 0.002);
+  assert.ok(model.reach.top > model.reach.bottom, "lids are more open looking up");
+});
+
+test("the raw eye dot spans its box for a person whose eyes move only a little", () => {
+  // Small movements: a quarter of the range the fixed scale expected.
+  const small = (x, y) => features(0.5 + (x - 0.5) * 0.25, 0.5 + (y - 0.5) * 0.25);
+  const range = new EyeRange();
+  let t = 0;
+  for (let i = 0; i < 40; i++) range.point(small(i % 2 ? 0 : 1, i % 4 < 2 ? 0 : 1), (t += 100));
+  const oneSide = range.point(small(1, 0.5), (t += 100));
+  const otherSide = range.point(small(0, 0.5), (t += 100));
+  assert.ok(Math.abs(oneSide.x - otherSide.x) > 0.8, "nearly the whole box between the two sides");
+  // With a calibration, its edge dots set the limits.
+  const model = fitGazeModel(samples(calibrationTargets(9)));
+  const fresh = new EyeRange();
+  const atRightEdgeDot = fresh.point(features(0.95, 0.05), 0, model);
+  assert.ok(Math.abs(atRightEdgeDot.x - 0.95) < 0.02 && Math.abs(atRightEdgeDot.y - 0.05) < 0.02);
+  assert.equal(fresh.point([1, 2], 0), null);
 });

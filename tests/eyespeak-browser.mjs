@@ -1,5 +1,5 @@
 // EyeSpeak in the app, end to end with simulated eyes: the camera view shows the irises, the raw
-// eye dot follows where the eyes look, a 12-dot calibration measures accuracy and picks a board,
+// eye dot follows where the eyes look, a 13-dot calibration (9 to learn, a centre dot to line up, 3 to check) measures accuracy and picks a board,
 // looking at "Water" proposes a request and looking at "Yes, send" confirms it. Accuracy for two
 // halves reaches every word in steps; blink scanning needs no calibration. Noisy eyes get a
 // smaller board or none. Typing with the eyes: "apple" letter by letter (a look opens A–E, the next

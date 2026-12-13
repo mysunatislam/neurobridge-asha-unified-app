@@ -30,19 +30,33 @@ const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const average = (values) =>
   values.reduce((sum, value) => sum + value, 0) / values.length;
 
+/**
+ * The outer dots sit at the screen's edges (5% in), so a calibration records where this person's
+ * irises and lids go at the edges themselves, and the edge is their own limit rather than a guess
+ * drawn past the last dot. Someone whose eyes cannot turn far is mapped from their own range.
+ * With the dots further in (12%), a look at an edge tile had to be extrapolated, and the lids close
+ * faster near the bottom than the middle, so bottom-edge looks overshot and were dropped. On one
+ * team member's 25-dot laptop recording (2026-12-13, scored on 8 edge dots neither layout used),
+ * edge dots cut the mean error from 22.1% to 17.6% of the screen (up-down 18.6% to 11.5%) and
+ * kept 85% of frames instead of 75%. One person, so it shows the direction, not a population figure.
+ */
+export const CALIBRATION_EDGE = 0.05;
+
 export function calibrationTargets(count = 9) {
+  const near = CALIBRATION_EDGE, far = 1 - CALIBRATION_EDGE;
   if (count === 5)
     return [
-      [0.12, 0.12],
-      [0.88, 0.12],
+      [near, near],
+      [far, near],
       [0.5, 0.5],
-      [0.12, 0.88],
-      [0.88, 0.88],
+      [near, far],
+      [far, far],
     ];
   if (count !== 9 && count !== 16)
     throw new Error("Choose 5, 9 or 16 calibration points.");
+  const third = (far - near) / 3;
   const positions =
-    count === 9 ? [0.12, 0.5, 0.88] : [0.12, 0.373, 0.627, 0.88];
+    count === 9 ? [near, 0.5, far] : [near, near + third, far - third, far];
   return positions.flatMap((y, row) =>
     (row % 2 ? [...positions].reverse() : positions).map((x) => [x, y]),
   );
@@ -365,6 +379,7 @@ export function fitGazeModel(observations, { ridge = 0.05 } = {}) {
       max: Math.max(...samples.map((sample) => sample.features[index])),
     })),
     weights: { x: solve(normal, rhsX), y: solve(normal, rhsY) },
+    reach: edgeReach(samples),
     samples: samples.length,
     targets: targets.size,
     createdAt: new Date().toISOString(),
@@ -386,6 +401,85 @@ export function fitGazeModel(observations, { ridge = 0.05 } = {}) {
     );
   }
   return model;
+}
+
+/**
+ * Where this person's eyes were at the calibration's outermost dots: the iris (left-right, the mean
+ * of both eyes) at the leftmost and rightmost columns, and how open the lids were (up-down; the iris
+ * barely moves up and down on a webcam) at the top and bottom rows, with those dots' positions.
+ * These are the person's own limits, used to scale the raw eye dot (EyeRange). Null when the dots
+ * do not differ enough to say.
+ */
+function edgeReach(samples) {
+  const iris = (s) => (s.features[0] + s.features[2]) / 2;
+  const lids = (s) => (s.features[LID_FEATURES[0]] + s.features[LID_FEATURES[1]]) / 2;
+  const median = (values) => {
+    const sorted = [...values].sort((a, b) => a - b), mid = sorted.length >> 1;
+    return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+  };
+  const xs = samples.map((s) => s.x), ys = samples.map((s) => s.y);
+  const at = { minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys) };
+  const near = (a, b) => Math.abs(a - b) < 0.02;
+  const reach = {
+    left: median(samples.filter((s) => near(s.x, at.minX)).map(iris)),
+    right: median(samples.filter((s) => near(s.x, at.maxX)).map(iris)),
+    top: median(samples.filter((s) => near(s.y, at.minY)).map(lids)),
+    bottom: median(samples.filter((s) => near(s.y, at.maxY)).map(lids)),
+    ...at,
+  };
+  if (Math.abs(reach.right - reach.left) < 0.01 || Math.abs(reach.bottom - reach.top) < 0.01) return null;
+  return Object.fromEntries(Object.entries(reach).map(([key, value]) => [key, round(value)]));
+}
+
+/**
+ * The raw eye dot: where the eyes point, scaled to how far this person's eyes move, as { x, y } from
+ * 0 to 1 (0 = looking left, or up). After a calibration its edge dots set the limits (model.reach);
+ * before one, the 5th to 95th percentile of the last 15 seconds does, so looking to each side moves
+ * the dot across its box whatever the person's range. A fixed scale left some people's dot moving
+ * a few millimetres. It is a tracking preview, not the calibrated gaze point.
+ */
+export class EyeRange {
+  constructor({ windowMs = 15000, minIris = 0.06, minLids = 0.05 } = {}) {
+    this.windowMs = windowMs;
+    this.minIris = minIris;
+    this.minLids = minLids;
+    this.trail = [];
+  }
+
+  /**
+   * @param {number[]} values the gaze features of one frame
+   * @param {number} t its time, in milliseconds
+   * @param {any} [model] a calibration; its edge dots set the limits when it has them
+   * @returns {{ x: number, y: number } | null}
+   */
+  point(values, t, model = null) {
+    if (!Array.isArray(values) || values.length !== FEATURE_COUNT || !Number.isFinite(t)) return null;
+    const iris = (values[0] + values[2]) / 2;
+    const lids = (values[LID_FEATURES[0]] + values[LID_FEATURES[1]]) / 2;
+    if (!Number.isFinite(iris) || !Number.isFinite(lids)) return null;
+    this.trail.push({ iris, lids, t });
+    while (this.trail.length && this.trail[0].t < t - this.windowMs) this.trail.shift();
+    const clamp = (value) => Math.min(1, Math.max(0, value));
+    const r = model?.reach;
+    if (r && [r.left, r.right, r.top, r.bottom, r.minX, r.maxX, r.minY, r.maxY].every(Number.isFinite))
+      return {
+        x: clamp(r.minX + ((iris - r.left) / (r.right - r.left)) * (r.maxX - r.minX)),
+        y: clamp(r.minY + ((lids - r.top) / (r.bottom - r.top)) * (r.maxY - r.minY)),
+      };
+    const span = (key, least) => {
+      const sorted = this.trail.map((sample) => sample[key]).sort((a, b) => a - b);
+      let low = sorted[Math.floor((sorted.length - 1) * 0.05)], high = sorted[Math.ceil((sorted.length - 1) * 0.95)];
+      if (high - low < least) {
+        const middle = (high + low) / 2;
+        low = middle - least / 2;
+        high = middle + least / 2;
+      }
+      return { low, high };
+    };
+    // Looking left moves both irises toward the camera image's right (larger values); open lids look up.
+    const h = span("iris", this.minIris), v = span("lids", this.minLids);
+    return { x: clamp((h.high - iris) / (h.high - h.low)), y: clamp((v.high - lids) / (v.high - v.low)) };
+  }
 }
 
 /** True when this calibration reads the eye pictures (frames without them use the features alone). */
@@ -641,6 +735,12 @@ export function predictGaze(
   // The target check decides, per person, whether the pictures are used at all.
   const fromImage = !!model.image && hasImage({ image }) && model.validation?.source !== "features";
   const raw = fittedPoint(model, features, fromImage ? image : null);
+  // The centre dot's shift (measureDrift), for the reading this point came from.
+  const shift = model.drift?.[fromImage ? "eyes" : "features"];
+  if (Number.isFinite(shift?.x) && Number.isFinite(shift?.y)) {
+    raw.x -= shift.x;
+    raw.y -= shift.y;
+  }
   const margin = Number.isFinite(edgeMargin) ? Math.max(0, edgeMargin) : 0;
   if (
     !Number.isFinite(raw.x) ||
@@ -666,6 +766,52 @@ export function predictGaze(
     // How well this observation fits the calibration. Additive: `valid` and
     // `error` mean exactly what they meant before.
     confidence: gazeConfidence(model, features),
+  };
+}
+
+/** A centre-dot shift larger than this is a look somewhere else, not drift. */
+export const MAX_DRIFT = 0.35;
+
+/**
+ * How far this calibration's points sit from a dot the person is looking at (the centre dot shown
+ * between the calibration and the target check), for both readings: `{ features, eyes, samples }`,
+ * each `{ x, y }` to subtract, the median of the frames so a stray frame does not move it.
+ *
+ * A small head turn or shift after calibrating moves every point the same way. On one team member's
+ * check (2026-12-13) all three check dots read 16-20% of the screen too far right with up-down nearly
+ * exact; the shift measured at one dot and taken off the other two cut the mean error from 18% to
+ * 6-8%, and the next calibration, with the centre dot, measured 9% (90th percentile 14%, 6 tiles).
+ * Two runs of one person, so a direction, not a population figure. Eye trackers run the same check. The target check measures afterwards on its
+ * own dots, so it still reports the error with the correction, not instead of it.
+ */
+export function measureDrift(model, observations) {
+  const samples = checkedSamples(observations);
+  if (samples.length < 6) throw new Error("The centre dot needs six usable observations.");
+  const undrifted = { ...model, drift: null };
+  const median = (values) => {
+    const sorted = [...values].sort((a, b) => a - b), mid = sorted.length >> 1;
+    return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+  };
+  const shiftFor = (withPictures) => {
+    const offsets = samples
+      .map((sample) => {
+        const image = withPictures ? sample.image ?? null : null;
+        const point = predictGaze(undrifted, sample.features, { requireValidation: false, image, edgeMargin: 1 });
+        return point.valid && (!withPictures || point.source === "eyes") ? point : null;
+      })
+      // The dot is at the centre, so a shift below MAX_DRIFT is never cut by the edge clamp.
+      .map((point, index) => point && { x: point.x - samples[index].x, y: point.y - samples[index].y })
+      .filter(Boolean);
+    if (offsets.length < 6) return null;
+    const x = median(offsets.map((o) => o.x)), y = median(offsets.map((o) => o.y));
+    if (Math.abs(x) > MAX_DRIFT || Math.abs(y) > MAX_DRIFT) return null;
+    return { x: round(x), y: round(y) };
+  };
+  return {
+    features: shiftFor(false),
+    eyes: model.image ? shiftFor(true) : null,
+    samples: samples.length,
+    measuredAt: new Date().toISOString(),
   };
 }
 
