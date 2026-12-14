@@ -118,15 +118,37 @@ export function spellTree(size, text) {
   if (size === 6) {
     return group("spell", "", "", [...groups, group("g-more", "Space, words and more", "আরও", [SPACE, DELETE, words(text, 6), SPEAK, SEND, CLEAR])]);
   }
-  // Two halves, in steps. Everything stays in one fixed order (Words, A to Z, Space, Delete,
+  // Three columns or two halves, in steps. Everything stays in one fixed order (Words, A to Z, Space, Delete,
   // Speak, Send, Clear) so each half is a plain range, but the split follows how often each part is
   // needed, not how many it holds: common letters, Space and the word suggestions sit fewer looks
   // deep than Q or Z. Each half is either one step or two more halves, so no screen shows more than
-  // two tiles. scripts/validation/eye-typing-sim.mjs measures the effect.
-  const w = words(text, 4);
-  const wordSteps = "options" in w && w.options.length > 1 ? { ...halves(w.options, "g-words"), label: "Words", bn: "শব্দ" } : "options" in w ? w.options[0] : w;
+  // two tiles (three, for columns). scripts/validation/eye-typing-sim.mjs measures the effect for halves.
+  const parts = size === 3 ? 3 : 2;
+  const w = words(text, parts === 3 ? 3 : 4);
+  const wordSteps = "options" in w && w.options.length > 1 ? { ...(parts === 3 ? group("g-words", "", "", w.options) : halves(w.options, "g-words")), label: "Words", bn: "শব্দ" } : "options" in w ? w.options[0] : w;
   const order = [...("options" in w ? [wordSteps] : []), ...LETTERS.map(key), SPACE, DELETE, SPEAK, SEND, CLEAR];
-  return { ...weightedHalves(order, "g-h"), id: "spell", label: "", bn: "" };
+  return { ...(parts === 3 ? weightedParts(order, "g-c", 3) : weightedHalves(order, "g-h")), id: "spell", label: "", bn: "" };
+}
+
+/** `n` parts of a fixed order (n ≤ the steps), split where each part is needed about equally often. */
+function weightedParts(steps, id, n) {
+  if (steps.length === 1) return steps[0];
+  if (steps.length <= n) return group(id, labelFor(steps), "", steps);
+  const ws = steps.map(weightOf), total = ws.reduce((a, b) => a + b, 0);
+  const cuts = [];
+  let acc = 0, next = 1;
+  for (let i = 1; i < steps.length && cuts.length < n - 1; i++) {
+    acc += ws[i - 1];
+    const left = steps.length - i; // steps still to place
+    const need = n - 1 - cuts.length; // cuts still to make
+    // Cut once this part holds its share, or when the remaining steps are only just enough.
+    if (acc >= (total * next) / n || left <= need) {
+      cuts.push(i);
+      next++;
+    }
+  }
+  const bounds = [0, ...cuts, steps.length];
+  return group(id, labelFor(steps), "", bounds.slice(0, -1).map((from, k) => weightedParts(steps.slice(from, bounds[k + 1]), `${id}${"abc"[k]}`, n)));
 }
 
 /** How often each step is needed while typing (English letter frequencies, per 100 letters). */

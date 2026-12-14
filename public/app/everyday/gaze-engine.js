@@ -12,7 +12,9 @@
 // Pictures fitted from only nine dots can also interpolate worse than good features, so the target
 // check measures both on its three new dots and keeps the pictures only when they did better for this
 // person (validation.source). A frame without pictures still gets a point from the features alone.
-export const GAZE_MODEL_VERSION = "asha-gaze-eyes-v3";
+// v4 (2026-12-14): head cues scaled with SCALE_FLOOR and a per-frame ridge, so a calibration made
+// with the head held still is not thrown by ordinary head movement; v3 calibrations are redone.
+export const GAZE_MODEL_VERSION = "asha-gaze-eyes-v4";
 /** Pixels per eye picture; the camera engine's EYE_CROP must match. */
 export const EYE_IMAGE = { width: 16, height: 10 };
 const IMAGE_SIZE = 2 * EYE_IMAGE.width * EYE_IMAGE.height;
@@ -139,6 +141,7 @@ export function extractGazeFeatures(landmarks, width = 640, height = 480, eyes =
       dy = points[iris].y - middle.y;
     return {
       middle,
+      size,
       x: (dx * u.x + dy * u.y) / size,
       y: (-dx * u.y + dy * u.x) / size,
       openness: distance(points[upper], points[lower]) / size,
@@ -178,6 +181,8 @@ export function extractGazeFeatures(landmarks, width = 640, height = 480, eyes =
     valid: true,
     values: [right.x, right.y, left.x, left.y, nx, ny, roll, right.openness, left.openness],
     openness: Math.min(right.openness, left.openness),
+    // How wide the eyes are in the camera image, as a share of its width (distanceAdvice).
+    eyeSize: (right.size + left.size) / 2 / width,
     image: eyeImageVector(eyes),
   };
 }
@@ -320,7 +325,32 @@ function fittedPoint(model, features, image = null) {
   return { x: dot(model.weights.x), y: dot(model.weights.y) };
 }
 
-export function fitGazeModel(observations, { ridge = 0.05 } = {}) {
+/**
+ * The least each feature's scale can be. The head cues (nose x, nose y, roll) get about twice what one
+ * team member's head moved while looking around the screen (standard deviations 0.030, 0.016, 0.019
+ * over a 25-dot recording); the eye cues keep their own.
+ *
+ * Why: features are divided by how much they varied during calibration. Calibration asks for the
+ * head to stay still while the eyes reach the outer dots, so the head cues barely varied, and a
+ * small head movement afterwards became many "standard deviations": the model read it as a large
+ * look, and the confidence check refused every ordinary frame. On that recording, with the head
+ * held still during calibration (head cues at 5-20% of their movement) and moving naturally in use,
+ * the old fit's held-out error was 42-57% (centre drift 38-170%); with this floor and the ridge,
+ * 19-20% (centre drift 1-6%), and 19.5% against 20.4% when the head moved naturally. For the
+ * frames the confidence check lets through, see HEAD_ALLOWANCE. A team member's live calibrations
+ * showed the same signs: up-down read from nose position, centre drift of 26-32%, and a cursor that
+ * came and went on the board.
+ */
+const SCALE_FLOOR = [0.001, 0.001, 0.001, 0.001, 0.06, 0.03, 0.04, 0.001, 0.001];
+/** Head cues, by feature index: nose x, nose y, roll. */
+const HEAD_FEATURES = [4, 5, 6];
+
+/**
+ * `ridge` is per calibration frame: it shrinks weights a cue cannot justify, and with SCALE_FLOOR a
+ * cue that barely varied gets almost none. Chosen on the same recording (0.01-0.04 all close;
+ * 0.0003, about the old fixed total, gave no protection).
+ */
+export function fitGazeModel(observations, { ridge = 0.02 } = {}) {
   const samples = checkedSamples(observations);
   const targets = new Set(samples.map((sample) => `${sample.x},${sample.y}`));
   if (samples.length < 30 || targets.size < 5)
@@ -349,7 +379,7 @@ export function fitGazeModel(observations, { ridge = 0.05 } = {}) {
     throw new Error(
       "Eye movement did not vary enough. Look at each target before capture.",
     );
-  const scale = variance.map((value) => Math.max(0.001, Math.sqrt(value)));
+  const scale = variance.map((value, index) => Math.max(SCALE_FLOOR[index] ?? 0.001, Math.sqrt(value)));
   const vectors = samples.map((sample) => [
     1,
     ...sample.features.map(
@@ -369,7 +399,7 @@ export function fitGazeModel(observations, { ridge = 0.05 } = {}) {
     }
   });
   for (let index = 0; index < size; index++)
-    normal[index][index] += index === 0 ? 1e-8 : ridge;
+    normal[index][index] += index === 0 ? 1e-8 : ridge * samples.length;
   const model = {
     version: GAZE_MODEL_VERSION,
     mean,
@@ -390,6 +420,8 @@ export function fitGazeModel(observations, { ridge = 0.05 } = {}) {
     return (point.x - sample.x) ** 2 + (point.y - sample.y) ** 2;
   });
   model.fitError = Math.sqrt(average(squared));
+  // How this person's own calibration frames varied, for gazeConfidence.
+  model.spread = calibrationSpread(vectors.map((vector) => vector.slice(1)));
   const pictured = samples.filter(hasImage);
   if (pictured.length >= Math.max(30, samples.length * IMAGE_SHARE)) {
     model.image = fitImageModel(model, pictured);
@@ -420,7 +452,12 @@ function edgeReach(samples) {
   const xs = samples.map((s) => s.x), ys = samples.map((s) => s.y);
   const at = { minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys) };
   const near = (a, b) => Math.abs(a - b) < 0.02;
+  // Each eye's own left-right travel between the outer columns; one eye may move much less.
+  const travelOf = (index) =>
+    Math.abs(median(samples.filter((s) => near(s.x, at.minX)).map((s) => s.features[index])) - median(samples.filter((s) => near(s.x, at.maxX)).map((s) => s.features[index])));
   const reach = {
+    rightEye: travelOf(0),
+    leftEye: travelOf(2),
     left: median(samples.filter((s) => near(s.x, at.minX)).map(iris)),
     right: median(samples.filter((s) => near(s.x, at.maxX)).map(iris)),
     top: median(samples.filter((s) => near(s.y, at.minY)).map(lids)),
@@ -438,6 +475,189 @@ function edgeReach(samples) {
  * the dot across its box whatever the person's range. A fixed scale left some people's dot moving
  * a few millimetres. It is a tracking preview, not the calibrated gaze point.
  */
+/**
+ * How wide the eyes should look in the camera image (a share of its width) for calibration and use.
+ * Closer means more camera pixels per eye and less jitter, but the whole face must stay in view for
+ * the head to move a little. A laptop webcam at arm's length shows each eye about 4% of the image wide.
+ */
+export const EYE_SIZE = { far: 0.05, near: 0.13 };
+
+/** "closer", "back" or "ok" for the distance guide, from extractGazeFeatures' eyeSize. */
+export function distanceAdvice(eyeSize) {
+  if (!Number.isFinite(eyeSize)) return "closer";
+  return eyeSize < EYE_SIZE.far ? "closer" : eyeSize > EYE_SIZE.near ? "back" : "ok";
+}
+
+/** How far the eyes must have moved from the centre dot before an outer dot is captured. */
+export const REACH = { iris: 0.02, lids: 0.02, head: 0.05 };
+
+/**
+ * Has the person moved their eyes toward this calibration dot, or only their head, or not far enough?
+ * Compared with what the same eyes looked like on the centre dot (baseline, the gaze features).
+ * Left-right is read from the iris; up-down from the lids, because on a webcam the iris barely moves up
+ * and down while the upper lid follows the eye. Each eye is checked on its own and the one that moved
+ * more counts, so a person whose eyes move unequally is guided by the eye that moves. The thresholds
+ * are about a third of what a team member's eyes moved to the screen edges (2026-12-13 recording).
+ * @param {number[]} baseline features at the centre dot
+ * @param {number[]} values features now (a short median is steadier)
+ * @param {{ x: number, y: number }} target the dot, as screen fractions
+ * @returns {{ reached: boolean, x: string | null, y: string | null, head: boolean }}
+ */
+export function reachAdvice(baseline, values, target) {
+  const valid = (row) => Array.isArray(row) && row.length === FEATURE_COUNT && row.every(Number.isFinite);
+  if (!valid(baseline) || !valid(values) || !Number.isFinite(target?.x) || !Number.isFinite(target?.y))
+    return { reached: false, x: null, y: null, head: false };
+  // Looking left moves both irises toward larger values; looking up opens the lids wider.
+  const wantX = Math.abs(target.x - 0.5) >= 0.3 ? (target.x < 0.5 ? 1 : -1) : 0;
+  const wantY = Math.abs(target.y - 0.5) >= 0.3 ? (target.y < 0.5 ? 1 : -1) : 0;
+  const moved = (indices, sign) => Math.max(...indices.map((i) => sign * (values[i] - baseline[i])));
+  const okX = !wantX || moved([0, 2], wantX) >= REACH.iris;
+  const okY = !wantY || moved(LID_FEATURES, wantY) >= REACH.lids;
+  const head = Math.abs(values[4] - baseline[4]) > REACH.head || Math.abs(values[5] - baseline[5]) > REACH.head;
+  return {
+    reached: okX && okY,
+    x: okX ? null : wantX > 0 ? "left" : "right",
+    y: okY ? null : wantY > 0 ? "up" : "down",
+    head,
+  };
+}
+
+/**
+ * A quick look to the left or right side of the screen and back, as a choice: "left" or "right".
+ * Reads only the direction the eyes move from where they rest, so it needs no accurate calibration.
+ * A glance counts when the eyes leave their resting place, pass the threshold within MAX_RISE_MS and
+ * are past it on two frames (one frame in between may dip, for slow cameras); then they must come
+ * back to rest before the next one. A slow drift does not count, nor does turning the head while the
+ * eyes stay on the screen (the irises then move inside the eyes the opposite way to the nose). Turning
+ * the head a little toward the side looked at is natural and allowed.
+ *
+ * Each eye is measured against its own resting place. With a calibration, the eyes are weighted by
+ * how far each travelled to the screen edges, and the threshold is a fifth of that travel. Without
+ * one, the eye that moved more leads when both move the same way, so an eye that moves less (or not
+ * at all) does not halve the signal. Simulated on a team member's recorded eye frames, glances to
+ * the screen edges at 10 frames a second were caught 93-100% of the time, also with one eye's
+ * movement cut to 15%, and 10 minutes of resting frames gave no false glance.
+ */
+export class GlanceDetector {
+  /** @param {{ model?: any, restMs?: number, maxRiseMs?: number }} [options] */
+  constructor({ model = null, restMs = 2000, maxRiseMs = 600 } = {}) {
+    this.restMs = restMs;
+    this.maxRiseMs = maxRiseMs;
+    const r = model?.reach;
+    this.calibrated = Number.isFinite(r?.rightEye) && Number.isFinite(r?.leftEye) && r.rightEye + r.leftEye > 0.02;
+    // Weights for the two eyes, by how far each travelled in the calibration.
+    this.weights = this.calibrated ? [r.rightEye / (r.rightEye + r.leftEye), r.leftEye / (r.rightEye + r.leftEye)] : [0.5, 0.5];
+    // Edge to edge travel; half of it is centre to edge, and a glance must cover 40% of that.
+    const travel = this.calibrated ? this.weights[0] * r.rightEye + this.weights[1] * r.leftEye : null;
+    this.threshold = travel ? Math.min(0.05, Math.max(0.015, travel / 5)) : 0.025;
+    this.reset();
+  }
+
+  /** Forgets where the eyes rest; they are learned again over the next second. */
+  reset() {
+    this.rest = [];
+    this.state = "rest";
+    /** @type {"left" | "right" | null} the side of the last glance, while the eyes are still there */
+    this.side = null;
+    this.awaySince = null;
+    this.restSince = null;
+    this.leftRestAt = null;
+    this.offSince = null;
+    this.firstOver = null;
+    this.over = 0;
+    this.dips = 0;
+    // When the eyes last settled near their resting place, and for how long they stayed before leaving.
+    this.nearSince = null;
+    this.restedMs = 0;
+  }
+
+  /** True once the resting position is known. */
+  get ready() {
+    return this.rest.length >= 5;
+  }
+
+  /** How long the eyes have stayed on the side of the last glance, or 0 once they have come back. */
+  heldFor(t) {
+    return this.state === "away" && this.awaySince !== null ? t - this.awaySince : 0;
+  }
+
+  /** How far the eyes are from where they rest, positive toward the screen's left. */
+  offset(values) {
+    const median = (list) => {
+      const sorted = [...list].sort((a, b) => a - b), mid = sorted.length >> 1;
+      return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+    };
+    if (!this.rest.length) return { d: 0, nose: 0 };
+    const dR = values[0] - median(this.rest.map((r) => r.r));
+    const dL = values[2] - median(this.rest.map((r) => r.l));
+    const nose = values[4] - median(this.rest.map((r) => r.nose));
+    if (this.calibrated) return { d: this.weights[0] * dR + this.weights[1] * dL, nose };
+    return { d: dR * dL > 0 ? (Math.abs(dR) > Math.abs(dL) ? dR : dL) : (dR + dL) / 2, nose };
+  }
+
+  /**
+   * @param {number[] | null} values gaze features, or null while the eyes are closed or lost
+   * @param {number} t milliseconds
+   * @returns {"left" | "right" | null}
+   */
+  update(values, t) {
+    if (!Array.isArray(values) || values.length !== FEATURE_COUNT || !values.every(Number.isFinite) || !Number.isFinite(t)) return null;
+    while (this.rest.length && this.rest[0].t < t - this.restMs) this.rest.shift();
+    const { d, nose } = this.offset(values);
+    const near = Math.abs(d) < this.threshold * 0.4;
+    if (this.state === "away") {
+      // Back near the resting place for a moment: ready for the next glance.
+      if (near) {
+        this.restSince ??= t;
+        if (t - this.restSince >= 250) {
+          this.state = "rest";
+          this.side = null;
+          this.leftRestAt = t;
+          this.nearSince = this.restSince;
+          this.restedMs = t - this.restSince;
+        }
+      } else this.restSince = null;
+      return null;
+    }
+    if (near) {
+      this.nearSince ??= t;
+      // Only steady frames teach where the eyes rest, so a half look to one side does not move it.
+      if (Math.abs(d) < this.threshold * 0.25 || !this.ready) this.rest.push({ r: values[0], l: values[2], nose: values[4], t });
+      this.leftRestAt = t;
+      this.restedMs = t - this.nearSince;
+      this.offSince = this.firstOver = null;
+      this.over = this.dips = 0;
+      return null;
+    }
+    this.nearSince = null;
+    this.offSince ??= t;
+    if (Math.abs(d) < this.threshold) {
+      // One frame may dip between two past the threshold; more, and it starts again.
+      if (this.over && ++this.dips > 1) this.over = this.dips = 0;
+      // A small drift that stays is a new resting place, not a glance: learn it.
+      if (t - this.offSince > 2000) this.reset();
+      return null;
+    }
+    const side = d > 0 ? "left" : "right";
+    // The eyes must pass the threshold soon after leaving rest, and the head must not turn against them.
+    if (this.over === 0) this.firstOver = t;
+    if (!this.ready || this.leftRestAt === null || this.firstOver - this.leftRestAt > this.maxRiseMs || (nose * d < 0 && Math.abs(nose) > REACH.head)) {
+      this.over = this.dips = 0;
+      return null;
+    }
+    if (this.over && this.lastSide !== side) this.over = this.dips = 0;
+    this.lastSide = side;
+    if (++this.over < 2) return null;
+    this.state = "away";
+    this.restSince = null;
+    this.restedMs = 0;
+    this.over = this.dips = 0;
+    this.side = side;
+    this.awaySince = t;
+    return side;
+  }
+}
+
 export class EyeRange {
   constructor({ windowMs = 15000, minIris = 0.06, minLids = 0.05 } = {}) {
     this.windowMs = windowMs;
@@ -546,10 +766,90 @@ export const MIN_GAZE_CONFIDENCE = 0.5;
  * and that is what a frame with a distorted iris looks like - a blink, a
  * half-closed eye, a face turning away from the screen.
  *
+ * A model fitted since 2026-12-14 measures it differently (model.spread):
+ * how unusual the observation is against the way this person's own
+ * calibration frames varied, a Mahalanobis distance. Every real face wobbles
+ * (head, lids, tracking noise), and with nine features that wobble alone
+ * put real frames further from the plane than the old yardstick allowed: on
+ * a team member's recorded calibration, the median frame scored 0, so the
+ * board treated nearly every look as lost. Against the calibration's own
+ * variation, a frame within its typical distance (1.3 times the median, which
+ * a few saccade or blink frames in the calibration barely move) scores 1, one
+ * twice that distance scores 0.5 (the limit), and further scores less. On the
+ * same recording: 1% of clean frames at dots the model never saw fall under
+ * the limit, as do all frames with one iris mis-tracked by 0.2 eye widths,
+ * the head turned or tilted beyond the calibration, or one eye half closed,
+ * and 72% of frames with one iris mis-tracked by 0.1.
+ *
  * This is a quality signal for the caller, not a probability, not an
  * accuracy claim, and it does not change whether a prediction is valid.
  */
 export function gazeConfidence(model, features) {
+  const fit = surfaceDistance(model, features);
+  if (fit === null) return 0;
+  const clamp = (value) => Math.max(0, Math.min(1, value));
+  const unusual = spreadDistance(model, features);
+  if (unusual !== null) return clamp(1 - Math.max(0, unusual - model.spread.typical) / (2 * model.spread.typical));
+  if (fit === true) return 1;
+  return clamp(1 - fit.residual / fit.halfRange);
+}
+
+/** Ridge added to the calibration's covariance, so a feature that barely varied cannot make every frame unusual. */
+const SPREAD_RIDGE = 0.02;
+/**
+ * The least variance the head cues are given (in SCALE_FLOOR units), so ordinary head movement during
+ * use is not "different from the calibration" when the head was held still while calibrating. Natural
+ * head movement is about 0.25 in those units, so a calibration where the head moved is left as it is.
+ *
+ * On one team member's 25-dot recording, calibrating on 9 dots with the head held still (head cues at
+ * 5% or 20% of their movement) and scoring natural frames of the other 16: usable frames went from
+ * 0% and 8% to 91% (92% with the head natural, 91% before), with a mean error of 18% (19% before).
+ * Still refused: a head turned (nose x +0.15) 0-1% usable, tilted (roll +0.12) 0-4%, one iris
+ * mis-tracked by 0.2 0%. 0.25 let 9-31% of head turns through.
+ */
+const HEAD_ALLOWANCE = 0.12;
+
+/**
+ * How this person's calibration frames varied, for gazeConfidence: the inverse of their covariance
+ * (standardised features, plus SPREAD_RIDGE) and their typical distance, 1.3 times the median (about
+ * where 9 in 10 clean frames fall), floored so a calibration without noise still allows a little.
+ */
+function calibrationSpread(vectors) {
+  const n = FEATURE_COUNT;
+  const covariance = Array.from({ length: n }, (_, i) =>
+    Array.from({ length: n }, (_, j) => average(vectors.map((v) => v[i] * v[j])) + (i === j ? SPREAD_RIDGE : 0)),
+  );
+  // Topped up, never lowered: raising a diagonal keeps the covariance positive definite.
+  for (const i of HEAD_FEATURES) covariance[i][i] = Math.max(covariance[i][i], HEAD_ALLOWANCE + SPREAD_RIDGE);
+  const columns = Array.from({ length: n }, (_, k) => solve(covariance, Array.from({ length: n }, (_, i) => (i === k ? 1 : 0))));
+  const inverse = Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => Math.round(columns[j][i] * 1e5) / 1e5));
+  if (!inverse.every((row) => row.every(Number.isFinite))) return null;
+  const distances = vectors.map((v) => mahalanobis(inverse, v)).sort((a, b) => a - b);
+  const typical = distances[Math.floor(distances.length / 2)] * 1.3;
+  return Number.isFinite(typical) ? { inverse, typical: Math.round(Math.max(typical, 0.5) * 1e4) / 1e4 } : null;
+}
+
+function mahalanobis(inverse, v) {
+  let sum = 0;
+  for (let i = 0; i < v.length; i++) for (let j = 0; j < v.length; j++) sum += v[i] * inverse[i][j] * v[j];
+  return Math.sqrt(Math.max(0, sum));
+}
+
+/** How unusual these features are for this person's calibration, or null for a model without a spread. */
+function spreadDistance(model, features) {
+  const spread = model?.spread;
+  if (!spread || !Number.isFinite(spread.typical) || spread.typical <= 0 || !Array.isArray(spread.inverse) || spread.inverse.length !== FEATURE_COUNT) return null;
+  if (!spread.inverse.every((row) => Array.isArray(row) && row.length === FEATURE_COUNT && row.every(Number.isFinite))) return null;
+  const v = features.map((value, index) => (value - (model.mean[index] ?? 0)) / Math.max(1e-6, model.scale[index] ?? 1));
+  return mahalanobis(spread.inverse, v);
+}
+
+/**
+ * How far an observation is from the surface the calibration describes, in standardised units, and
+ * the calibration's half width in the same units. null for an unusable observation or model; true
+ * when the model cannot say (its weights do not span a plane).
+ */
+function surfaceDistance(model, features) {
   if (
     typeof model !== "object" ||
     model === null ||
@@ -562,7 +862,7 @@ export function gazeConfidence(model, features) {
     !Array.isArray(model.weights?.x) ||
     !Array.isArray(model.weights?.y)
   )
-    return 0;
+    return null;
   // The standardised observation.
   const v = features.map((value, index) => {
     const scale = Math.max(1e-6, model.scale[index] ?? 1);
@@ -584,7 +884,7 @@ export function gazeConfidence(model, features) {
       (index) =>
         Math.max(Math.abs(a[index]), Math.abs(b[index] ?? 0)) >= 0.05 * strongest,
     );
-  if (!used.length) return 1;
+  if (!used.length) return true;
   const pick = (row) => used.map((index) => row[index]);
   const ua = pick(a);
   const ub = pick(b);
@@ -598,7 +898,7 @@ export function gazeConfidence(model, features) {
   const det = aa * bb - ab * ab;
   // A model whose two weight vectors do not span a plane cannot say anything
   // about distance, so it does not lower the confidence.
-  if (!Number.isFinite(det) || Math.abs(det) < 1e-12) return 1;
+  if (!Number.isFinite(det) || Math.abs(det) < 1e-12) return true;
   const alpha = (av * bb - bv * ab) / det;
   const beta = (bv * aa - av * ab) / det;
   let residual = 0;
@@ -618,7 +918,7 @@ export function gazeConfidence(model, features) {
     }),
     1e-6,
   );
-  return Math.max(0, Math.min(1, 1 - residual / halfRange));
+  return { residual, halfRange };
 }
 
 /**
@@ -830,29 +1130,37 @@ export function validateGazeModel(model, observations) {
   // Measured as if no check had happened yet, so an earlier check's choice does not decide this one.
   const fresh = { ...model, validation: null };
   const measure = (withPictures) => {
-    const errors = samples
-      .map((sample) => {
-        const point = predictGaze(fresh, sample.features, {
-          requireValidation: false,
-          image: withPictures ? sample.image ?? null : null,
-        });
-        return point.valid
-          ? Math.hypot(point.x - sample.x, point.y - sample.y)
-          : 1;
-      })
+    const points = samples.map((sample) => ({
+      sample,
+      point: predictGaze(fresh, sample.features, {
+        requireValidation: false,
+        image: withPictures ? sample.image ?? null : null,
+      }),
+    }));
+    const errors = points
+      .map(({ sample, point }) => (point.valid ? Math.hypot(point.x - sample.x, point.y - sample.y) : 1))
       .sort((a, b) => a - b);
-    return { meanError: average(errors), p90Error: errors[Math.ceil(errors.length * 0.9) - 1] };
+    // Left to right only, for boards in a single row (columns, halves), where up and down do not matter.
+    const across = points.map(({ sample, point }) => (point.valid ? Math.abs(point.x - sample.x) : 1)).sort((a, b) => a - b);
+    return {
+      meanError: average(errors),
+      p90Error: errors[Math.ceil(errors.length * 0.9) - 1],
+      meanErrorX: average(across),
+      p90ErrorX: across[Math.ceil(across.length * 0.9) - 1],
+    };
   };
   const features = measure(false);
   // The pictures are kept only when the check had them and they were more accurate on its new dots.
   const pictured = !!model.image && samples.filter(hasImage).length >= samples.length * IMAGE_SHARE;
   const eyes = pictured ? measure(true) : null;
   const useEyes = !!eyes && eyes.meanError < features.meanError;
-  const { meanError, p90Error } = useEyes ? eyes : features;
+  const { meanError, p90Error, meanErrorX, p90ErrorX } = useEyes ? eyes : features;
   return {
     passed: meanError <= 0.06 && p90Error <= 0.09,
     meanError,
     p90Error,
+    meanErrorX,
+    p90ErrorX,
     source: useEyes ? "eyes" : "features",
     // Both results, so a person (or a pilot log) can see what the pictures changed.
     featuresMeanError: features.meanError,

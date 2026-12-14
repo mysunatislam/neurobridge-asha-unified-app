@@ -8,11 +8,14 @@ import {
   CHECK_TARGETS,
   DwellSelector,
   EYE_IMAGE,
+  EYE_SIZE,
   EyeRange,
   GAZE_MODEL_VERSION,
+  GlanceDetector,
   MIN_GAZE_CONFIDENCE,
   calibrationFrameIsOutlier,
   calibrationTargets,
+  distanceAdvice,
   extractGazeFeatures,
   eyeImageVector,
   fitGazeModel,
@@ -20,31 +23,55 @@ import {
   measureDrift,
   modelUsesEyeImages,
   predictGaze,
+  reachAdvice,
   validateGazeModel,
 } from "../../../public/app/everyday/gaze-engine.js";
 
-export { CHECK_TARGETS, DwellSelector, EYE_IMAGE, EyeRange, GAZE_MODEL_VERSION, MIN_GAZE_CONFIDENCE, calibrationFrameIsOutlier, calibrationTargets, extractGazeFeatures, eyeImageVector, fitGazeModel, gazeConfidence, measureDrift, modelUsesEyeImages, predictGaze, validateGazeModel };
+export { CHECK_TARGETS, DwellSelector, EYE_IMAGE, EYE_SIZE, EyeRange, GAZE_MODEL_VERSION, GlanceDetector, MIN_GAZE_CONFIDENCE, calibrationFrameIsOutlier, calibrationTargets, distanceAdvice, extractGazeFeatures, eyeImageVector, fitGazeModel, gazeConfidence, measureDrift, modelUsesEyeImages, predictGaze, reachAdvice, validateGazeModel };
 
 /** `image`: the eye pictures as the model reads them, when the camera engine sent them (else null). */
-export type Features = { valid: true; values: number[]; openness: number; image?: number[] | null } | { valid: false; reason: string };
+/** `eyeSize`: how wide the eyes look in the camera image, as a share of its width (for the distance guide). */
+export type Features = { valid: true; values: number[]; openness: number; eyeSize?: number; image?: number[] | null } | { valid: false; reason: string };
 export type Sample = { features: number[]; image?: number[] | null; x: number; y: number };
-/** `source`: whether this person's check found the eye pictures more accurate than the face points alone. */
-export type Validation = { passed: boolean; meanError: number; p90Error: number; targets: number; samples: number; checkedAt: string; source?: "eyes" | "features"; featuresMeanError?: number; eyesMeanError?: number | null };
+/**
+ * `source`: whether this person's check found the eye pictures more accurate than the face points alone.
+ * `meanErrorX`/`p90ErrorX`: the same errors left to right only (absent in checks made before 2026-12-14).
+ */
+export type Validation = { passed: boolean; meanError: number; p90Error: number; meanErrorX?: number; p90ErrorX?: number; targets: number; samples: number; checkedAt: string; source?: "eyes" | "features"; featuresMeanError?: number; eyesMeanError?: number | null };
 export type GazeModel = { version: string; validation: Validation | null; fitError?: number; samples: number; targets: number; createdAt: string; [k: string]: unknown };
 
 /** Fractions of the screen. Each board needs the person's 90th-percentile error to stay inside its tiles. */
-export type BoardSize = 9 | 6 | 2 | 0;
+export type BoardSize = 9 | 6 | 3 | 2 | 0;
 
-export const BOARD_LIMITS: { size: Exclude<BoardSize, 0>; p90: number; mean: number }[] = [
-  { size: 9, p90: 0.09, mean: 0.06 }, // the original Everyday pass mark
-  { size: 6, p90: 0.16, mean: 0.11 },
-  { size: 2, p90: 0.26, mean: 0.18 },
+/**
+ * Boards in a single row (3 columns, 2 halves) read only where the eyes are left to right, so they
+ * need only left-to-right accuracy (axis "x"): someone whose up and down is unreliable, as it often
+ * is on a webcam, still gets them. 3 columns are the 6-tile board's columns without its rows, so they
+ * have the same limits, left to right.
+ */
+export const BOARD_LIMITS: { size: Exclude<BoardSize, 0>; p90: number; mean: number; axis: "both" | "x" }[] = [
+  { size: 9, p90: 0.09, mean: 0.06, axis: "both" }, // the original Everyday pass mark
+  { size: 6, p90: 0.16, mean: 0.11, axis: "both" },
+  { size: 3, p90: 0.16, mean: 0.11, axis: "x" },
+  { size: 2, p90: 0.26, mean: 0.18, axis: "x" },
 ];
 
-export function boardFor(v: Pick<Validation, "meanError" | "p90Error"> | null | undefined): BoardSize {
-  if (!v || !Number.isFinite(v.meanError) || !Number.isFinite(v.p90Error)) return 0;
-  return BOARD_LIMITS.find((l) => v.p90Error <= l.p90 && v.meanError <= l.mean)?.size ?? 0;
+/** The errors a board's limits are compared with: left to right only for single-row boards. A check without them uses both directions, which is never smaller. */
+export function errorsFor(v: Pick<Validation, "meanError" | "p90Error" | "meanErrorX" | "p90ErrorX">, axis: "both" | "x") {
+  const x = axis === "x" && Number.isFinite(v.meanErrorX) && Number.isFinite(v.p90ErrorX);
+  return { mean: x ? v.meanErrorX! : v.meanError, p90: x ? v.p90ErrorX! : v.p90Error };
 }
+
+export function boardFor(v: Pick<Validation, "meanError" | "p90Error" | "meanErrorX" | "p90ErrorX"> | null | undefined): BoardSize {
+  if (!v || !Number.isFinite(v.meanError) || !Number.isFinite(v.p90Error)) return 0;
+  return BOARD_LIMITS.find((l) => {
+    const e = errorsFor(v, l.axis);
+    return e.p90 <= l.p90 && e.mean <= l.mean;
+  })?.size ?? 0;
+}
+
+/** Single-row boards choose by where the eyes are left to right; up and down are ignored. */
+export const readsAcrossOnly = (size: BoardSize): boolean => size === 3 || size === 2;
 
 /** The eye cursor clicks ordinary page buttons, which are smaller than board tiles. */
 export const cursorOk = (size: BoardSize): boolean => size === 9 || size === 6;
@@ -66,6 +93,7 @@ export const steadyRadius = (p90: number) => Math.min(0.14, Math.max(0.06, p90 *
 export const BOARD_LABEL: Record<BoardSize, string> = {
   9: "9 tiles",
   6: "6 large tiles",
+  3: "3 tall columns, chosen in steps",
   2: "2 halves of the screen, chosen in steps",
   0: "Not reliable enough yet",
 };
@@ -92,6 +120,7 @@ const THANKS: Tile = { id: "thanks", label: "Thank you", bn: "ধন্যবা
 export const BOARDS: Record<Exclude<BoardSize, 0>, { cols: number; rows: number; tiles: Tile[] }> = {
   9: { cols: 3, rows: 3, tiles: [YES, NO, THANKS, WATER, FOOD, TOILET, PAIN, COMFORT, HELP] },
   6: { cols: 3, rows: 2, tiles: [YES, NO, WATER, TOILET, PAIN, HELP] },
+  3: { cols: 3, rows: 1, tiles: [YES, NO, HELP] },
   2: { cols: 2, rows: 1, tiles: [YES, NO] },
 };
 
@@ -119,6 +148,21 @@ export const HALF_STEPS: Group = group(
   ),
 );
 /** The group reached by following `path` (group ids) from the top of `root`, and the labels on the way. */
+/**
+ * With accuracy for three columns, left to right only: the 9 words in three groups of three, so every
+ * word is two looks (Water: "Water, food or toilet", then Water).
+ */
+export const THIRD_STEPS: Group = {
+  id: "root",
+  label: "",
+  bn: "",
+  options: [
+    { id: "c-answers", label: "Yes, no or thank you", bn: "হ্যাঁ, না বা ধন্যবাদ", options: [YES, NO, THANKS] },
+    { id: "c-needs", label: "Water, food or toilet", bn: "পানি, খাবার বা টয়লেট", options: [WATER, FOOD, TOILET] },
+    { id: "c-help", label: "Pain, come here or comfort", bn: "ব্যথা, এখানে আসুন বা আরাম", options: [PAIN, HELP, COMFORT] },
+  ],
+};
+
 export function pathAt(path: string[], root: Group = HALF_STEPS): { node: Group; labels: string[] } {
   let node = root;
   const labels: string[] = [];

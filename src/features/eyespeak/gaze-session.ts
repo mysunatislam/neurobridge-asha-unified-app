@@ -66,7 +66,7 @@ export class GazeSession {
     // anything. It must not move the pointer or drive a selection, and it
     // pauses the pointer the same way a blink does.
     const confidence = p.confidence ?? 1;
-    if (confidence < MIN_CONFIDENCE) return this.lost(t, "", blink);
+    if (confidence < MIN_CONFIDENCE) return this.lost(t, "Your eyes look different from the calibration. Face the screen as you did then, or calibrate again.", blink);
     this.lostSince = null;
     this.lostReported = false;
     const point = (this.smooth = smoothPoint(this.smooth, { x: p.x, y: p.y }, t));

@@ -252,7 +252,13 @@ target check runs. The dot labels are the honest comparison.
   the video frames of one person resting on a dot, which is why the check, not this table, has the
   last word for each person. The two settings (ridge 3e-4 per frame, face points at half weight)
   were picked on half the people and scored on the other half (11.6%), then fixed for all. The
-  model version is now `asha-gaze-eyes-v3`; a remembered v2 calibration is not reused.
+  model version was then `asha-gaze-eyes-v3`; a remembered v2 calibration is not reused.
+- **Since (v4, 2026-12-14).** The face points' scale has a floor for the head cues and the feature fit
+  a per-frame ridge (gaze-engine.js, SCALE_FLOOR), because a calibration made with the head held
+  still let ordinary head movement throw the point and the confidence check. The face points also
+  feed the pictures model, at half weight, and this table was not re-run after that change (the
+  eye-crop data is not on the machine that made it). On one team member's 25-dot recording the
+  feature fit's held-out error fell in every split (for example 20.2% to 18.9% on 9 edge dots).
 
 ### Eye typing speed (simulation, 2026-12-03)
 

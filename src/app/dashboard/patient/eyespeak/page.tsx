@@ -11,7 +11,7 @@ import { Calibration } from "@/features/eyespeak/Calibration";
 import type { CalibrationResult, Feed } from "@/features/eyespeak/Calibration";
 import { eyeOpenness } from "@/features/eyespeak/cursor-logic.js";
 import { EyeOverlay } from "@/features/eyespeak/EyeOverlay";
-import { BOARD_LABEL, BOARD_LIMITS, EyeRange, boardFor, cursorOk, extractGazeFeatures, predictGaze } from "@/features/eyespeak/gaze";
+import { BOARD_LABEL, BOARD_LIMITS, EyeRange, boardFor, cursorOk, errorsFor, extractGazeFeatures, predictGaze } from "@/features/eyespeak/gaze";
 import type { Features, Sample } from "@/features/eyespeak/gaze";
 import { eyeSpeakStore, screenChanged, useEyeSpeak } from "@/features/eyespeak/store";
 import type { BoardKind, CursorClick } from "@/features/eyespeak/store";
@@ -151,7 +151,9 @@ export default function EyeSpeakPage() {
         <h2 id="cal-title" className="text-base font-semibold text-ink">
           2. Calibrate
         </h2>
-        <p className="mt-0.5 mb-3 text-sm text-muted">Look at 13 dots, one at a time, for about 27 seconds. The dot in the centre lines your gaze up, and the last 3 dots measure how accurate gaze is for you, on this screen.</p>
+        <p className="mt-0.5 mb-3 text-sm text-muted">
+          First Asha helps you bring the screen close enough to see your eyes clearly. Then look at 13 dots, one at a time, moving only your eyes. If your eyes haven’t reached a dot yet, Asha says which way to look further, and waits. The dot in the centre lines your gaze up, and the last 3 dots measure how accurate gaze is for you, on this screen. About a minute.
+        </p>
         {problem && (
           <p className="mb-3 rounded-xl bg-warn-soft px-4 py-3 text-sm text-warn ring-1 ring-warn-line" role="alert">
             Calibration stopped: {problem}
@@ -191,6 +193,15 @@ export default function EyeSpeakPage() {
                   </dd>
                   <dd className="text-xs text-muted">measured on {validation.samples} eye frames at 3 dots</dd>
                 </div>
+                {validation.meanErrorX != null && validation.p90ErrorX != null && (
+                  <div className="col-span-2">
+                    <dt className="text-sm text-muted">Left to right only</dt>
+                    <dd className="text-sm text-ink">
+                      average <span data-testid="mean-error-x">{pct(validation.meanErrorX)}</span>, 9 in 10 looks within <span data-testid="p90-error-x">{pct(validation.p90ErrorX)}</span>
+                    </dd>
+                    <dd className="text-xs text-muted">What the columns and halves boards use: they read only left and right.</dd>
+                  </div>
+                )}
                 <div className="col-span-2">
                   <dt className="text-sm text-muted">Your board</dt>
                   <dd className="font-medium text-ink" data-testid="board-size">
@@ -223,13 +234,36 @@ export default function EyeSpeakPage() {
                 </svg>
               )}
             </div>
+            {result && result.guide.unreached > 0 && (
+              <p className="mt-4 text-sm text-ink" data-testid="guide-note">
+                At {result.guide.unreached} of {result.guide.guided} outer dots your eyes didn’t move as far as Asha asked, so those edges use how far your eyes can go. If one eye moves less than the other, that is expected: the eye that moves more leads. Glancing works with any range.
+              </p>
+            )}
             {size === 0 ? (
               <p className="mt-4 text-sm text-ink">
                 Gaze isn’t accurate enough yet to choose even half the screen safely, so it stays off. It usually helps to light your face from the front, put the camera at eye level, sit 40–70 cm away and keep your head still. Blink scanning below works without it, and touch and a switch work too.
               </p>
             ) : (
               <p className="mt-4 text-sm text-muted">
-                Boards need 9 in 10 looks within {BOARD_LIMITS.map((l) => `${pct(l.p90)} for ${l.size === 2 ? "2 halves" : `${l.size} tiles`}`).join(", ")}. Recalibrate after moving the camera or if selection drifts.
+                {/* Every limit, so a result inside one of them is never refused without saying why. */}
+                Each board needs an average error and 9 in 10 looks within its limits:{" "}
+                {BOARD_LIMITS.filter((l) => l.axis === "both").map((l) => `${l.size} tiles ${pct(l.mean)} and ${pct(l.p90)}`).join(", ")}; and, left to right only,{" "}
+                {BOARD_LIMITS.filter((l) => l.axis === "x").map((l) => `${l.size === 2 ? "2 halves" : `${l.size} columns`} ${pct(l.mean)} and ${pct(l.p90)}`).join(", ")}.
+                {(() => {
+                  const next = BOARD_LIMITS[BOARD_LIMITS.findIndex((l) => l.size === size) - 1];
+                  if (!next || !validation) return null;
+                  const name = next.size === 3 ? "3 columns" : `${next.size} tiles`;
+                  const e = errorsFor(validation, next.axis);
+                  const across = next.axis === "x" ? " left to right" : "";
+                  // One decimal when whole percents would read the same, e.g. 11.4% against 11%.
+                  const over = (value: number, limit: number) => (pct(value) === pct(limit) ? `${(value * 100).toFixed(1)}%` : pct(value));
+                  const missed = [
+                    e.mean > next.mean && `your average${across}, ${over(e.mean, next.mean)}, is over the ${pct(next.mean)} that ${name} need`,
+                    e.p90 > next.p90 && `9 in 10 of your looks were within ${over(e.p90, next.p90)}${across}, over the ${pct(next.p90)} that ${name} need`,
+                  ].filter(Boolean);
+                  return missed.length ? ` For ${name}: ${missed.join(", and ")}.` : null;
+                })()}{" "}
+                Recalibrate after moving the camera or if selection drifts.
               </p>
             )}
           </div>
@@ -252,12 +286,25 @@ export default function EyeSpeakPage() {
         </h2>
         <p className="mt-0.5 mb-3 text-sm text-muted">
           Hold your gaze on a tile until it fills, or blink slowly while looking at it. Asha says it aloud. Requests like Water ask “Send to your caregiver?” and you answer by looking at Yes or No.
+          {size === 3 && " Your accuracy fits three tall columns, read only left to right, so up and down can’t make you miss. You choose in steps: Water is two looks, Water, food or toilet, then Water. Close your eyes for 2 seconds to go back."}
           {size === 2 && " Your accuracy fits two halves of the screen, so you choose in steps: each half opens two more until you reach your word. Water is three looks: More words, then Water, food or toilet, then Water. Close your eyes for 2 seconds to go back. To choose the same side twice, glance away and back, or blink slowly."}
         </p>
         <Button onClick={() => openBoard()} disabled={!size || camera !== "on"} className={DIM} data-testid="open-board">
           {size ? `Open the board (${BOARD_LABEL[size]})` : "Open the board"}
         </Button>
         {!size && <p className="mt-2 text-xs text-muted">Available after a calibration that is accurate enough.</p>}
+        <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-3 rounded-2xl bg-surface px-5 py-4 ring-1 ring-line">
+          <span className="min-w-0 flex-1 basis-60">
+            <span className="block font-medium text-ink">Glance to choose</span>
+            <span className="block text-sm text-muted">
+              No accurate calibration needed. Rest your eyes on the middle of the screen, then glance quickly to the left or right edge: that half is chosen, like a swipe. Water is three glances. To send a request, keep your eyes on “Yes, send” for a second.
+              {model?.reach ? " It uses how far each of your eyes moved in your calibration." : ""}
+            </span>
+          </span>
+          <Button variant="secondary" onClick={() => openBoard("glance")} disabled={!tracking} className={DIM} data-testid="open-glance">
+            Start glancing
+          </Button>
+        </div>
         <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-3 rounded-2xl bg-surface px-5 py-4 ring-1 ring-line">
           <span className="min-w-0 flex-1 basis-60">
             <span className="block font-medium text-ink">Blink scanning</span>
@@ -325,17 +372,21 @@ export default function EyeSpeakPage() {
         </h2>
         <p className="mt-0.5 mb-3 text-sm text-muted">
           Write any word or sentence, letter by letter. Look at a group of letters (A–E, F–J …), then at your letter, and hold your gaze or blink slowly. Word suggestions finish a word in one look: A, then Words, then “apple”. When you’re done, Asha says it aloud, or sends it to your caregiver after you confirm.
+          {size === 3 && " Your accuracy fits three columns, so each letter takes two to four looks, column by column."}
           {size === 2 && " Your accuracy fits two halves of the screen, so each letter takes a few looks, half by half."}
         </p>
         <div className="flex flex-wrap gap-2">
           <Button onClick={() => openBoard("spell")} disabled={!size || camera !== "on"} className={DIM} data-testid="open-spell">
             Type with your eyes
           </Button>
+          <Button variant="secondary" onClick={() => openBoard("spell-glance")} disabled={!tracking} className={DIM} data-testid="open-spell-glance">
+            Type by glancing
+          </Button>
           <Button variant="secondary" onClick={() => openBoard("spell-scan")} disabled={!tracking} className={DIM} data-testid="open-spell-scan">
             Type by blink scanning
           </Button>
         </div>
-        {!size && <p className="mt-2 text-xs text-muted">Looking needs a calibration that is accurate enough. Blink scanning works without one.</p>}
+        {!size && <p className="mt-2 text-xs text-muted">Looking needs a calibration that is accurate enough. Glancing and blink scanning work without one.</p>}
         <Link href="/dashboard/patient/eyespeak/keyboard" className="group mt-4 flex items-center gap-4 rounded-2xl bg-surface px-5 py-4 ring-1 ring-line hover:bg-wash">
           <span className="min-w-0 flex-1">
             <span className="block font-medium text-ink">Full keyboard, phrases and Bangla</span>
@@ -348,6 +399,8 @@ export default function EyeSpeakPage() {
       {(overlay === "calibrate" || overlay === "check") && <Calibration mode={overlay} model={model} feed={feed} onDone={finished} onCancel={stopped} />}
       {overlay === "board" && size !== 0 && model && <Board size={size} model={model} dwellMs={dwellMs} showDot={showDot} feed={feed} onExit={closeBoard} />}
       {overlay === "scan" && <Board size={9} mode="scan" model={model} dwellMs={dwellMs} showDot={false} feed={feed} onExit={closeBoard} />}
+      {overlay === "glance" && <Board size={2} mode="glance" model={model} dwellMs={dwellMs} showDot={false} feed={feed} onExit={closeBoard} />}
+      {overlay === "spell-glance" && <Board spell size={2} mode="glance" model={model} dwellMs={dwellMs} showDot={false} feed={feed} onExit={closeBoard} />}
       {overlay === "spell" && size !== 0 && model && <Board spell size={size} model={model} dwellMs={dwellMs} showDot={showDot} feed={feed} onExit={closeBoard} />}
       {overlay === "spell-scan" && <Board spell size={9} mode="scan" model={model} dwellMs={dwellMs} showDot={false} feed={feed} onExit={closeBoard} />}
     </div>

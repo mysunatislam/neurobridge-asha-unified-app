@@ -3,14 +3,20 @@ import assert from "node:assert/strict";
 import {
   CHECK_TARGETS,
   DwellSelector,
+  EYE_SIZE,
   EyeRange,
+  GlanceDetector,
   MAX_DRIFT,
+  REACH,
   calibrationFrameIsOutlier,
   calibrationTargets,
+  distanceAdvice,
+  gazeConfidence,
   extractGazeFeatures,
   fitGazeModel,
   measureDrift,
   predictGaze,
+  reachAdvice,
   validateGazeModel,
 } from "../public/app/everyday/gaze-engine.js";
 
@@ -123,6 +129,8 @@ test("EyeSpeak rejects missing irises and closed or geometrically invalid eyes",
     1: { x: 0.5, y: 0.5 },
   });
   assert.equal(extractGazeFeatures(landmarks).valid, true);
+  // Each eye is 0.1 of the image wide, for the distance guide.
+  assert.ok(Math.abs(extractGazeFeatures(landmarks).eyeSize - 0.1) < 1e-9);
   landmarks[145] = landmarks[159];
   assert.equal(extractGazeFeatures(landmarks).valid, false);
   landmarks[33] = { x: NaN, y: 0.4 };
@@ -283,4 +291,190 @@ test("the raw eye dot spans its box for a person whose eyes move only a little",
   const atRightEdgeDot = fresh.point(features(0.95, 0.05), 0, model);
   assert.ok(Math.abs(atRightEdgeDot.x - 0.95) < 0.02 && Math.abs(atRightEdgeDot.y - 0.05) < 0.02);
   assert.equal(fresh.point([1, 2], 0), null);
+});
+
+// Features as a real webcam reads them: looking toward the screen's left moves both irises toward
+// larger values (iris x is measured from the right eye corner toward the left), and looking up opens
+// the lids. `right`/`left` scale each eye's movement, for eyes that move unequally.
+function eyes({ x = 0.5, y = 0.5, right = 1, left = 1, nose = 0, jitter = 0 } = {}) {
+  const shake = () => (Math.random() - 0.5) * 2 * jitter;
+  return [
+    (0.5 - x) * 0.14 * right + shake(),
+    0.01 + (y - 0.5) * 0.02 * right,
+    0.03 + (0.5 - x) * 0.14 * left + shake(),
+    0.01 + (y - 0.5) * 0.02 * left,
+    nose,
+    0.3,
+    0,
+    0.35 + (0.5 - y) * 0.13 * right,
+    0.36 + (0.5 - y) * 0.13 * left,
+  ];
+}
+
+test("EyeSpeak's distance guide asks to come closer until the eyes are big enough in the camera", () => {
+  assert.equal(distanceAdvice(0.03), "closer");
+  assert.equal(distanceAdvice(EYE_SIZE.far + 0.01), "ok");
+  assert.equal(distanceAdvice(EYE_SIZE.near + 0.01), "back");
+  assert.equal(distanceAdvice(undefined), "closer");
+  assert.equal(distanceAdvice(NaN), "closer");
+});
+
+test("EyeSpeak's calibration guide waits until the eyes, not the head, have moved toward an outer dot", () => {
+  const centre = eyes();
+  // Already looking at the top left corner.
+  assert.deepEqual(reachAdvice(centre, eyes({ x: 0.05, y: 0.05 }), { x: 0.05, y: 0.05 }), { reached: true, x: null, y: null, head: false });
+  // Eyes only halfway up and not left at all: say which way, both directions.
+  const halfway = reachAdvice(centre, eyes({ x: 0.5, y: 0.45 }), { x: 0.05, y: 0.05 });
+  assert.equal(halfway.reached, false);
+  assert.equal(halfway.x, "left");
+  assert.equal(halfway.y, "up");
+  // The bottom right corner, reached only to the right.
+  const down = reachAdvice(centre, eyes({ x: 0.95, y: 0.5 }), { x: 0.95, y: 0.95 });
+  assert.deepEqual([down.reached, down.x, down.y], [false, null, "down"]);
+  // A head turned toward the dot with the eyes still: not reached, and it says to move only the eyes.
+  const head = reachAdvice(centre, eyes({ nose: REACH.head * 2 }), { x: 0.05, y: 0.5 });
+  assert.deepEqual([head.reached, head.x, head.head], [false, "left", true]);
+  // Inner dots and the centre are not guided.
+  assert.equal(reachAdvice(centre, centre, { x: 0.5, y: 0.5 }).reached, true);
+  assert.equal(reachAdvice(centre, centre, { x: 0.75, y: 0.25 }).reached, true);
+  // Bad input is never "reached".
+  assert.equal(reachAdvice(null, centre, { x: 0.05, y: 0.05 }).reached, false);
+  assert.equal(reachAdvice(centre, [1, 2], { x: 0.05, y: 0.05 }).reached, false);
+});
+
+test("EyeSpeak's calibration guide follows the eye that moves when one eye moves much less", () => {
+  const centre = eyes({ left: 0.1 });
+  // The left eye barely moves, the right eye reaches the corner: that counts.
+  assert.equal(reachAdvice(centre, eyes({ x: 0.05, y: 0.05, left: 0.1 }), { x: 0.05, y: 0.05 }).reached, true);
+  assert.equal(reachAdvice(centre, eyes({ x: 0.95, y: 0.95, left: 0.1 }), { x: 0.95, y: 0.95 }).reached, true);
+  // The calibration records how far each eye travelled, for glances.
+  const grid = calibrationTargets(9).flatMap(([x, y]) => Array.from({ length: 8 }, () => ({ x, y, features: eyes({ x, y, left: 0.1 }) })));
+  const model = fitGazeModel(grid);
+  assert.ok(model.reach.rightEye > model.reach.leftEye * 5, "the right eye travelled much further");
+});
+
+/** Feeds frames every `ms` from `t`, and returns the glances seen and the time after. */
+function feedGlances(detector, frames, t, ms = 100) {
+  const seen = [];
+  for (const f of frames) {
+    const g = detector.update(f, t);
+    if (g) seen.push(g);
+    t += ms;
+  }
+  return { seen, t };
+}
+const repeat = (n, make) => Array.from({ length: n }, make);
+
+test("EyeSpeak glances: a quick look to the screen's left or right edge chooses that side, once", () => {
+  const detector = new GlanceDetector();
+  let r = feedGlances(detector, repeat(15, () => eyes({ jitter: 0.004 })), 0);
+  assert.deepEqual(r.seen, [], "resting eyes with jitter are not a glance");
+  assert.equal(detector.ready, true);
+  r = feedGlances(detector, repeat(10, () => eyes({ x: 0.03, jitter: 0.004 })), r.t);
+  assert.deepEqual(r.seen, ["left"], "one glance, however long the eyes stay");
+  assert.ok(detector.heldFor(r.t - 100) >= 700, "how long the eyes stayed there");
+  // Back to the middle, then the right edge.
+  r = feedGlances(detector, repeat(6, () => eyes({ jitter: 0.004 })), r.t);
+  assert.equal(detector.heldFor(r.t), 0);
+  r = feedGlances(detector, repeat(4, () => eyes({ x: 0.97 })), r.t);
+  assert.deepEqual(r.seen, ["right"]);
+  // A second look to the right needs the eyes to come back first.
+  r = feedGlances(detector, [...repeat(2, () => eyes({ x: 0.75 })), ...repeat(3, () => eyes({ x: 0.97 }))], r.t);
+  assert.deepEqual(r.seen, []);
+});
+
+test("EyeSpeak glances: slow drift, a head turn and closed eyes are not glances", () => {
+  const detector = new GlanceDetector();
+  let r = feedGlances(detector, repeat(15, () => eyes()), 0);
+  // Over 3 seconds the eyes drift to the left edge: a new resting place, not a choice.
+  r = feedGlances(detector, repeat(30, (_, i) => eyes({ x: 0.5 - (0.47 * (i + 1)) / 30 })), r.t);
+  assert.deepEqual(r.seen, []);
+  // The head turns left while the eyes stay on the screen: the irises move right inside the eyes.
+  const still = new GlanceDetector();
+  r = feedGlances(still, repeat(15, () => eyes()), 0);
+  r = feedGlances(still, repeat(5, () => eyes({ x: 0.97, nose: REACH.head * 2 })), r.t);
+  assert.deepEqual(r.seen, []);
+  // Closed or lost eyes pause it without a choice.
+  assert.equal(still.update(null, r.t), null);
+  assert.equal(still.update([1, 2, 3], r.t), null);
+});
+
+test("EyeSpeak glances work when one eye moves much less, with or without a calibration", () => {
+  for (const model of [null, fitGazeModel(calibrationTargets(9).flatMap(([x, y]) => Array.from({ length: 8 }, () => ({ x, y, features: eyes({ x, y, left: 0.15 }) }))))]) {
+    const detector = new GlanceDetector({ model });
+    let r = feedGlances(detector, repeat(15, () => eyes({ left: 0.15, jitter: 0.004 })), 0);
+    r = feedGlances(detector, repeat(4, () => eyes({ x: 0.03, left: 0.15, jitter: 0.004 })), r.t);
+    assert.deepEqual(r.seen, ["left"], model ? "calibrated" : "uncalibrated");
+    r = feedGlances(detector, repeat(6, () => eyes({ left: 0.15, jitter: 0.004 })), r.t);
+    r = feedGlances(detector, repeat(4, () => eyes({ x: 0.97, left: 0.15, jitter: 0.004 })), r.t);
+    assert.deepEqual(r.seen, ["right"], model ? "calibrated" : "uncalibrated");
+  }
+  // At 6 face results a second, with one in-between frame on the way.
+  const slow = new GlanceDetector();
+  let r = feedGlances(slow, repeat(10, () => eyes()), 0, 167);
+  r = feedGlances(slow, [eyes({ x: 0.03 }), eyes({ x: 0.3 }), eyes({ x: 0.03 })], r.t, 167);
+  assert.deepEqual(r.seen, ["left"]);
+});
+
+test("EyeSpeak's confidence accepts a real, wobbly face and still refuses a mis-tracked iris or a turned head", () => {
+  // A face like a webcam's: the head, its tilt and each lid wobble on their own, not only with gaze.
+  let seed = 3;
+  const noise = (size) => {
+    seed = (seed * 16807) % 2147483647;
+    return ((seed / 2147483647) * 2 - 1) * size;
+  };
+  const wobbly = (x, y) =>
+    eyes({ x, y, jitter: 0.006 }).map((value, index) => value + [0, 0.003, 0, 0.003, 0.02, 0.015, 0.012, 0.02, 0.02][index] * (noise(1) + noise(1)) / 2);
+  const grid = calibrationTargets(9).flatMap(([x, y]) => Array.from({ length: 12 }, () => ({ x, y, features: wobbly(x, y) })));
+  const model = fitGazeModel(grid);
+  // Fresh looks anywhere on the screen, as wobbly as the calibration: nearly all accepted.
+  const looks = Array.from({ length: 400 }, () => wobbly(0.1 + noise(0.4) + 0.4, 0.1 + noise(0.4) + 0.4));
+  const accepted = looks.filter((f) => gazeConfidence(model, f) >= 0.5).length;
+  assert.ok(accepted >= looks.length * 0.95, `only ${accepted} of ${looks.length} clean looks were accepted`);
+  // One iris mis-tracked by 0.2 eye widths, or the head turned well beyond the calibration: refused.
+  const misTracked = looks.filter((f) => gazeConfidence(model, f.map((v, i) => (i === 0 ? v + 0.2 : v))) >= 0.5).length;
+  assert.ok(misTracked <= looks.length * 0.02, `${misTracked} mis-tracked frames were accepted`);
+  const turned = looks.filter((f) => gazeConfidence(model, f.map((v, i) => (i === 4 ? v + 0.25 : v))) >= 0.5).length;
+  assert.ok(turned <= looks.length * 0.02, `${turned} turned-head frames were accepted`);
+});
+
+test("the check also measures left-to-right error alone, for boards in a single row", () => {
+  // Up and down drift (the lids read lower than at calibration) but left to right stays true:
+  // the whole error is large, the left-to-right part small, and never larger than the whole.
+  const model = fitGazeModel(samples(calibrationTargets(9)));
+  const drifted = CHECK_TARGETS.flatMap(([x, y]) =>
+    Array.from({ length: 10 }, (_, index) => ({ x, y, features: features(x + (index % 2 ? 0.001 : -0.001), y + 0.2) })),
+  );
+  const v = validateGazeModel(model, drifted);
+  assert.ok(v.meanError > 0.15, `whole error ${v.meanError}`);
+  assert.ok(v.meanErrorX < 0.03 && v.p90ErrorX < 0.03, `left to right ${v.meanErrorX}, ${v.p90ErrorX}`);
+  const clean = validateGazeModel(model, samples(CHECK_TARGETS));
+  assert.ok(clean.meanErrorX <= clean.meanError + 1e-9 && clean.p90ErrorX <= clean.p90Error + 1e-9);
+});
+
+test("a calibration with the head held still still follows the eyes when the head moves a little", () => {
+  // Calibration asks for the head to stay still, so the head cues barely vary. Ordinary head
+  // movement afterwards must not read as a big look, nor make every frame "different from the
+  // calibration" (the cursor came and went on the board). A real head turn is still refused.
+  let seed = 7;
+  const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5) * 2;
+  const still = (f) => f.map((v, i) => (i >= 4 && i <= 6 ? v + rand() * 0.001 : v + rand() * 0.002));
+  const model = fitGazeModel(calibrationTargets(9).flatMap(([x, y]) => Array.from({ length: 10 }, () => ({ x, y, features: still(features(x, y)) }))));
+  model.validation = { passed: true, meanError: 0.05, p90Error: 0.08 };
+  let usable = 0, total = 0, worst = 0;
+  for (const [x, y] of [[0.3, 0.3], [0.7, 0.4], [0.5, 0.5], [0.35, 0.7], [0.8, 0.8]])
+    for (let k = 0; k < 40; k++) {
+      // Natural head movement: nose x ±0.03, nose y ±0.015, roll ±0.02.
+      const f = features(x, y).map((v, i) => v + (i === 4 ? rand() * 0.03 : i === 5 ? rand() * 0.015 : i === 6 ? rand() * 0.02 : rand() * 0.002));
+      total++;
+      const p = predictGaze(model, f);
+      if (p.valid && gazeConfidence(model, f) >= 0.5) {
+        usable++;
+        worst = Math.max(worst, Math.hypot(p.x - x, p.y - y));
+      }
+    }
+  assert.ok(usable / total >= 0.95, `usable ${usable}/${total}`);
+  assert.ok(worst < 0.08, `worst error ${worst}`);
+  const turned = features(0.5, 0.5).map((v, i) => (i === 4 ? v + 0.15 : v));
+  assert.ok(gazeConfidence(model, turned) < 0.5, "a head turned well away is refused");
 });

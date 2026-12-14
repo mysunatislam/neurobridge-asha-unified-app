@@ -10,7 +10,7 @@ const leaves = (s) => ("options" in s ? s.options.flatMap(leaves) : [s]);
 const groups = (s) => ("options" in s ? [s, ...s.options.flatMap(groups)] : []);
 
 test("every board reaches all 26 letters, space, delete, speaking and sending", () => {
-  for (const size of [9, 6, 2]) {
+  for (const size of [9, 6, 3, 2]) {
     const ids = leaves(spellTree(size, "")).map((s) => s.id);
     for (const ch of LETTERS) assert.ok(ids.includes(`k-${ch}`), `size ${size} has ${ch}`);
     for (const id of ["k-space", "k-delete", "k-speak", "k-send", "k-clear"]) assert.ok(ids.includes(id), `size ${size} has ${id}`);
@@ -18,7 +18,7 @@ test("every board reaches all 26 letters, space, delete, speaking and sending", 
 });
 
 test("no screen shows more tiles than the person's accuracy allows", () => {
-  for (const [size, max] of [[9, 9], [6, 6], [2, 2]]) {
+  for (const [size, max] of [[9, 9], [6, 6], [3, 3], [2, 2]]) {
     for (const text of ["", "a", "app", "zzz"]) {
       for (const g of groups(spellTree(size, text))) assert.ok(g.options.length <= max, `size ${size}, ${g.id} has ${g.options.length} tiles`);
     }
@@ -28,7 +28,7 @@ test("no screen shows more tiles than the person's accuracy allows", () => {
 const FREQ_TEST = { a: 8.2, b: 1.5, c: 2.8, d: 4.3, e: 12.7, f: 2.2, g: 2.0, h: 6.1, i: 7.0, j: 0.2, k: 0.8, l: 4.0, m: 2.4, n: 6.7, o: 7.5, p: 1.9, q: 0.1, r: 6.0, s: 6.3, t: 9.1, u: 2.8, v: 1.0, w: 2.4, x: 0.2, y: 2.0, z: 0.1 };
 
 test("ids are unique within each board", () => {
-  for (const size of [9, 6, 2]) {
+  for (const size of [9, 6, 3, 2]) {
     const ids = groups(spellTree(size, "a")).map((g) => g.id);
     assert.equal(new Set(ids).size, ids.length, `size ${size}`);
   }
@@ -98,4 +98,17 @@ test("keys change the message as expected", () => {
   assert.equal(tidy(" i need  water "), "I need water");
   assert.equal(tidy("apple"), "Apple");
   assert.equal(tidy(""), "");
+});
+
+test("3 columns: letters in three parts by how often they are needed, so E is two looks and common letters three", () => {
+  const root = spellTree(3, "");
+  assert.equal(root.options.length, 3);
+  assert.deepEqual(route(root, "k-e").length, 2);
+  // 32 steps do not fit in three looks of three (27), so the rarest go one deeper.
+  for (const ch of "etaoinsr") assert.ok(route(root, `k-${ch}`).length <= 3, `${ch} is ${route(root, `k-${ch}`).length} looks`);
+  for (const ch of LETTERS) assert.ok(route(root, `k-${ch}`).length <= 4, `${ch} is ${route(root, `k-${ch}`).length} looks`);
+  for (const id of ["k-space", "k-delete", "k-speak"]) assert.ok(route(root, id).length <= 3, id);
+  // Word suggestions are one part of a column, up to three of them.
+  const words = walk(spellTree(3, "a"), []).options.flatMap((o) => ("options" in o ? [o, ...o.options] : [o])).find((o) => o.id === "g-words");
+  assert.ok(words && words.options.length <= 3);
 });

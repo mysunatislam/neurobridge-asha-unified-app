@@ -17,7 +17,7 @@ export type Saved = { model: GazeModel; screen: { w: number; h: number }; savedA
 export type CursorClick = "blink" | "dwell" | "both";
 /** What the eyes are doing on screen: nothing, a calibration, or the board. */
 /** The boards: words by look or by blink scanning, and typing letter by letter by look or by scanning. */
-export type BoardKind = "board" | "scan" | "spell" | "spell-scan";
+export type BoardKind = "board" | "scan" | "glance" | "spell" | "spell-scan" | "spell-glance";
 export type Mode = null | "calibrate" | "check" | BoardKind;
 
 export type EyeSpeakState = {

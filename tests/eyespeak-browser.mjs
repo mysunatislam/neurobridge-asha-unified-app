@@ -1,7 +1,8 @@
 // EyeSpeak in the app, end to end with simulated eyes: the camera view shows the irises, the raw
-// eye dot follows where the eyes look, a 13-dot calibration (9 to learn, a centre dot to line up, 3 to check) measures accuracy and picks a board,
+// eye dot follows where the eyes look, a guided calibration (a distance guide, then 9 dots to learn, each outer one waiting until the eyes
+// have moved toward it, a centre dot to line up, 3 to check) measures accuracy and picks a board,
 // looking at "Water" proposes a request and looking at "Yes, send" confirms it. Accuracy for two
-// halves reaches every word in steps; blink scanning needs no calibration. Noisy eyes get a
+// halves reaches every word in steps; glancing and blink scanning need no calibration. Noisy eyes get a
 // smaller board or none. Typing with the eyes: "apple" letter by letter (a look opens A–E, the next
 // look or a slow blink picks the letter), word suggestions, Speak it, and a sentence sent and
 // confirmed by gaze; the same by halves and by blink scanning. Also: the spelling keyboard and Care
@@ -43,7 +44,10 @@ export class Perception extends EventTarget {
 // Real-world options: window.__frameMs (time between face results) with window.__lateMs extra random
 // delay, window.__blinkEvery (ms) for a 200 ms blink with the eyes closed, window.__closedFrom/Until
 // (performance.now times) for a slow blink, and window.__checkBias, an error added to where the eyes
-// look only while calibration checks accuracy, to get a measured accuracy that fits 2 halves.
+// look only while calibration checks accuracy, to get a measured accuracy that fits 2 halves, and
+// window.__checkBiasY, the same up and down only, for eyes that are true left to right only.
+// window.__scale (default 1) shrinks the face, as if further from the camera; window.__stuck keeps the
+// eyes on the middle of the screen whatever the calibration shows. The upper lids open looking up.
 const eyesScript = () => {
   const gauss = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random());
   window.__look = { x: 0.5, y: 0.5 };
@@ -54,13 +58,14 @@ const eyesScript = () => {
     if (!window.__perception?.running) return;
     const dot = document.querySelector("[data-testid=gaze-target]");
     const checking = !!dot && document.querySelector("[data-testid=calibration] p")?.textContent.startsWith("Checking");
-    const g = dot ? { x: Number(dot.dataset.x) + (checking ? window.__checkBias ?? 0 : 0), y: Number(dot.dataset.y) } : window.__look;
+    const g = window.__stuck ? { x: 0.5, y: 0.5 } : dot ? { x: Number(dot.dataset.x) + (checking ? window.__checkBias ?? 0 : 0), y: Number(dot.dataset.y) + (checking ? window.__checkBiasY ?? 0 : 0) } : window.__look;
     const t = performance.now();
     const blinking = window.__blinkEvery && (t - started) % window.__blinkEvery < 200;
     const closed = blinking || (t >= (window.__closedFrom ?? 0) && t < (window.__closedUntil ?? 0));
-    const lid = closed ? 0.0005 : 0.01;
+    const lid = closed ? 0.0005 : 0.01 * (1 + (0.5 - g.y) * 0.6);
     const face = Array.from({ length: 478 }, () => ({ x: 0.5, y: 0.5, z: 0 }));
-    const put = (i, x, y) => (face[i] = { x, y, z: 0 });
+    const k = window.__scale ?? 1;
+    const put = (i, x, y) => (face[i] = { x: 0.5 + (x - 0.5) * k, y: 0.45 + (y - 0.45) * k, z: 0 });
     put(33, 0.4, 0.4), put(133, 0.46, 0.4), put(159, 0.43, 0.4 - lid), put(145, 0.43, 0.4 + lid);
     put(362, 0.54, 0.4), put(263, 0.6, 0.4), put(386, 0.57, 0.4 - lid), put(374, 0.57, 0.4 + lid);
     put(1, 0.5, 0.5);
@@ -135,8 +140,23 @@ async function startEyes(page) {
   assert.ok((await rawDotX(page)) > left, "the raw eye dot follows the eyes");
   assert.equal(await page.getByTestId("open-board").isDisabled(), true, "no board before calibration");
 
+  // Too far from the camera: the distance guide asks to come closer, and moves on once close enough.
+  await page.evaluate(() => Object.assign(window, { __scale: 0.6, __stuck: true }));
   await page.getByRole("button", { name: "Start calibration" }).click();
-  await page.getByTestId("calibration").waitFor();
+  await page.locator("[data-testid=calibration][data-stage=distance]").waitFor();
+  await page.locator("[data-testid=distance-advice][data-advice=closer]").getByText("Bring the screen closer to your face.").waitFor();
+  await page.waitForTimeout(1500);
+  assert.equal(await page.locator("[data-testid=calibration][data-stage=distance]").count(), 1, "it waits while the eyes are too small");
+  await page.evaluate(() => (window.__scale = 1));
+  await page.locator("[data-testid=distance-advice][data-advice=ok]").waitFor();
+  await page.locator("[data-testid=calibration][data-stage=dots]").waitFor();
+  // Eyes that stay on the middle: the first outer dot says which way to look, and waits.
+  await page.getByTestId("calibration-hint").getByText(/^Look further (up|down|left|right)/).waitFor();
+  assert.equal(await page.getByTestId("calibration-arrow").count(), 1, "an arrow points the way");
+  const hinted = await page.getByTestId("gaze-target").evaluate((el) => [el.dataset.x, el.dataset.y].join(","));
+  await page.evaluate(() => (window.__stuck = false));
+  await page.waitForFunction((at) => [document.querySelector("[data-testid=gaze-target]")?.dataset.x, document.querySelector("[data-testid=gaze-target]")?.dataset.y].join(",") !== at, hinted);
+  console.log(`  distance guide: "come closer" until the eyes are big enough; the dot at ${hinted} waited and said which way to look`);
   await page.getByTestId("accuracy").waitFor({ timeout: 60000 });
   const mean = parseFloat(await page.getByTestId("mean-error").textContent());
   assert.ok(mean <= 6, `steady simulated eyes are accurate (mean ${mean}%)`);
@@ -236,8 +256,9 @@ async function startEyes(page) {
   await page.getByTestId("board-note").getByText("Recognised on this device").waitFor();
   assert.deepEqual(await tileIds(page), ["g-yesno", "g-more"], "after a word, the board starts from the top");
   // Closing the eyes for two seconds goes back a step; so does Back.
-  // To choose the side the eyes are already on, they glance away (here, to the top left corner) and back.
-  await look(page, 0.02, 0.02);
+  // To choose the side the eyes are already on, they glance away (here, above both halves) and back.
+  // (Beyond the calibrated range, as at a far corner, the eyes count as lost, which keeps the hold.)
+  await look(page, 0.5, 0.05);
   await page.waitForTimeout(1200);
   await lookAtTile(page, "g-more");
   await page.getByTestId("board-note").getByText("More words.", { exact: false }).waitFor();
@@ -341,6 +362,86 @@ async function startEyes(page) {
   await page.locator('[data-tile="k-i"]').click();
   assert.equal(await typed(), "hi");
   console.log("  then a suggestion, Space, Speak it, a 3-word sentence from suggestions, sent and confirmed by gaze");
+  await context.close();
+}
+
+// ---------- 1g. True left to right, wrong up and down: 3 columns that read only left and right ----------
+{
+  const { context, page } = await setup({ eyes: { __checkBiasY: -0.22 } });
+  await startEyes(page);
+  await page.getByRole("button", { name: "Start calibration" }).click();
+  await page.getByTestId("accuracy").waitFor({ timeout: 60000 });
+  const mean = parseFloat(await page.getByTestId("mean-error").textContent()) / 100;
+  const meanX = parseFloat(await page.getByTestId("mean-error-x").textContent()) / 100;
+  console.log(`  up and down off: mean ${(mean * 100).toFixed(1)}%, left to right ${(meanX * 100).toFixed(1)}%`);
+  assert.ok(mean > 0.11 && meanX < 0.06, "the whole error is too large for 6 tiles, left to right alone is small");
+  assert.equal(await page.getByTestId("board-size").textContent(), "3 tall columns, chosen in steps");
+  await page.getByText("left to right only, 3 columns", { exact: false }).waitFor();
+  await page.getByTestId("open-board").click();
+  const board = page.locator("[data-testid=gaze-board][data-size='columns']");
+  await board.waitFor();
+  assert.equal(await board.getAttribute("data-across"), "true");
+  assert.deepEqual(await tileIds(page), ["c-answers", "c-needs", "c-help"]);
+  // The middle column, looked at near the top: only left and right count.
+  await look(page, 0.5, 0.08);
+  await page.getByTestId("board-note").getByText("Water, food or toilet. Close your eyes for 2 seconds to go back.").waitFor();
+  assert.deepEqual(await tileIds(page), ["water", "food", "toilet"]);
+  // Water, on the left, looked at near the bottom.
+  await look(page, 0.15, 0.92);
+  await page.getByTestId("board-note").getByText("Send to your caregiver: “I need water”?").waitFor();
+  await lookAtTile(page, "confirm-yes");
+  await page.getByTestId("board-note").getByText("Recognised on this device").waitFor();
+  assert.deepEqual(await tileIds(page), ["c-answers", "c-needs", "c-help"], "after a word, the board starts from the top");
+  await page.screenshot({ path: "artifacts/eyespeak-columns.png" });
+  await context.close();
+}
+
+// ---------- 1f. Glancing: no calibration, a quick look to the left or right edge chooses that half ----------
+{
+  const { context, page } = await setup();
+  await startEyes(page);
+  await page.getByTestId("open-glance").click();
+  const board = page.locator("[data-testid=gaze-board][data-mode='glance']");
+  await board.waitFor();
+  assert.deepEqual(await tileIds(page), ["g-yesno", "g-more"], "two halves, in steps");
+  assert.equal(await page.getByTestId("glance-rest").count(), 1, "a dot in the middle to rest the eyes on");
+  const glanceTo = async (x, holdMs = 400) => {
+    await look(page, 0.5, 0.5);
+    await page.waitForTimeout(700);
+    await look(page, x, 0.5);
+    await page.waitForTimeout(holdMs);
+    await look(page, 0.5, 0.5);
+    await page.waitForTimeout(500);
+  };
+  await glanceTo(0.97);
+  await page.getByTestId("board-note").getByText("More words. Close your eyes for 2 seconds to go back.").waitFor();
+  assert.equal(await board.getAttribute("data-chosen-by"), "glance");
+  await glanceTo(0.03);
+  await page.getByTestId("board-note").getByText("More words › Water, food or toilet.", { exact: false }).waitFor();
+  await glanceTo(0.03);
+  await page.getByTestId("board-note").getByText("Send to your caregiver: “I need water”? Glance at your answer.", { exact: false }).waitFor();
+  // A quick glance at "Yes, send" does not send: the eyes must stay there.
+  await glanceTo(0.97, 300);
+  await page.getByTestId("board-status").getByText("To send, glance at “Yes, send” and keep your eyes there for a second.").waitFor();
+  assert.match(await page.getByTestId("board-note").textContent(), /^Send to your caregiver/, "not sent yet");
+  // Staying on the right side for more than a second sends.
+  await glanceTo(0.97, 1600);
+  await page.getByTestId("board-note").getByText("Recognised on this device").waitFor();
+  // Resting eyes choose nothing.
+  const spoken = await page.evaluate(() => window.__utterances.length);
+  await look(page, 0.5, 0.5);
+  await page.waitForTimeout(3000);
+  assert.equal(await page.evaluate(() => window.__utterances.length), spoken, "resting eyes say nothing");
+  console.log("  glancing without calibration: right, left, left reached Water; a quick glance at Yes, send did not send, a held one did");
+  // Typing by glancing: the left half holds the first letters.
+  await page.getByRole("button", { name: "Close" }).click();
+  await page.getByTestId("open-spell-glance").click();
+  await page.locator("[data-testid=gaze-board][data-spell][data-mode='glance']").waitFor();
+  const first = await tileIds(page);
+  assert.equal(first.length, 2, "two halves of letters");
+  await glanceTo(0.03);
+  await page.waitForFunction((was) => [...document.querySelectorAll("[data-tile]")].map((el) => el.dataset.tile).join() !== was.join(), first);
+  console.log("  typing by glancing: a glance left opened the first half of the letters");
   await context.close();
 }
 
@@ -462,4 +563,4 @@ async function startEyes(page) {
 
 await browser.close();
 assert.deepEqual(errors, [], "no page errors");
-console.log("EyeSpeak browser: visible eye tracking, calibration with measured accuracy, adaptive board, steps of two halves, blink scanning without calibration, typing with the eyes, gaze request and confirmation, noisy-eye fallback, keyboard and Care in the app, phone layout passed");
+console.log("EyeSpeak browser: visible eye tracking, guided calibration (distance guide, dots that wait for the eyes) with measured accuracy, adaptive board, glancing without calibration, steps of two halves, 3 columns read left to right only, blink scanning without calibration, typing with the eyes, gaze request and confirmation, noisy-eye fallback, keyboard and Care in the app, phone layout passed");
