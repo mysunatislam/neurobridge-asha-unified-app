@@ -1,8 +1,24 @@
 import { storageProvider } from "../lib/common.js";
+import { createLlmProvider } from "../lib/llm-provider.js";
 
-export default function handler(req, res) {
+const provider = createLlmProvider();
+
+/**
+ * GET /api/health?check=ai also asks the AI service whether it accepts this server's key and has the
+ * profiles Asha needs. It sends no question and nothing about anyone, runs at most once a minute, and
+ * answers with fixed codes only. "backup" means MAIRA can't answer and the backup route is set up.
+ */
+export async function aiStatus(from = provider) {
+  if (typeof from.check !== "function") return { status: from.configured() ? "online" : "offline", backupConfigured: false };
+  const { ok, code, tasks } = await from.check();
+  return { status: ok ? "online" : from.backup ? "backup" : "offline", backupConfigured: !!from.backup, maira: { ok, code, tasks } };
+}
+
+export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
+  const ai = req.query?.check === "ai" ? { ai: await aiStatus() } : {};
   res.json({
+    ...ai,
     service: "NeuroBridge Asha",
     version: "1.0.0",
     cloudConfigured: !!(

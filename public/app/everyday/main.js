@@ -544,9 +544,16 @@ $("#companionForm").onsubmit = async (e) => {
       language,
       region: "BD",
     });
-    target.textContent = answer.reply;
+    target.textContent =
+      answer.cloudStatus === "unavailable"
+        ? (language === "bn" ? "Asha-র AI এখন সাড়া দিচ্ছে না। " : "Asha's AI is not answering just now. ") + answer.reply
+        : answer.reply;
   } catch (error) {
-    target.textContent = error.message;
+    // The page's own guide is always there, whatever happened to the connection.
+    target.textContent =
+      (error instanceof TypeError
+        ? language === "bn" ? "Asha-র AI-এর সঙ্গে যোগাযোগ করা যাচ্ছে না।" : "Asha's AI can't be reached."
+        : error.message) + " " + guide();
   } finally {
     button.disabled = false;
   }

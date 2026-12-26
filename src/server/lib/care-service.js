@@ -146,15 +146,21 @@ export function createCareService(provider) {
         "\nQuestion: " +
         JSON.stringify(text.slice(0, 600));
       let result;
+      const ask = (task, timeoutMs) =>
+        provider.ask({ task, query, patientId, language: language === "bn" ? "bn" : "en", module: "companion", timeoutMs });
+      const routes = language === "bn" ? ["bilingual", "conversation"] : ["conversation", "bilingual"];
+      const started = Date.now();
       try {
-        result = await provider.ask({
-          task: language === "bn" ? "bilingual" : "conversation",
-          query,
-          patientId,
-          language: language === "bn" ? "bn" : "en",
-          module: "companion",
-        });
-      } catch {
+        try {
+          result = await ask(routes[0], 24000);
+        } catch (error) {
+          // The other AI profile, when this one failed quickly: the request has 30 s in all.
+          const left = 26000 - (Date.now() - started);
+          if (left < 14000 || ["not_configured", "credentials_rejected", "invalid_request", "cancelled"].includes(error?.code)) throw error;
+          result = await ask(routes[1], left);
+        }
+      } catch (error) {
+        console.warn("care answered from its template", error?.code || error?.name);
         return {
           reply: safetyMessage(safety, language),
           safety,

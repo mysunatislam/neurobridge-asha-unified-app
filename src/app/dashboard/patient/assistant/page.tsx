@@ -8,6 +8,7 @@ import { Panel } from "@/components/dashboard/Panel";
 import { Switch } from "@/components/dashboard/Switch";
 import { Button } from "@/components/ui/Button";
 import { SendIcon, VolumeIcon } from "@/components/ui/icons";
+import { AiStatus } from "@/features/assistant/AiStatus";
 import { askAsha, type ChatReply, type ChatTurn } from "@/features/assistant/askAsha";
 import { loadLocalModel, LOCAL_MODEL_LABEL, useLocalModel } from "@/features/assistant/localModel";
 import { usePerception } from "@/features/perception/PerceptionProvider";
@@ -81,6 +82,7 @@ export default function AssistantPage() {
       <PageHeader title="Talk to Asha" description="Short, friendly answers. Asha can suggest a request, but you always confirm it." />
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
         <Panel bodyClassName="flex h-[min(68vh,640px)] flex-col p-0">
+          <AiStatus cloud={settings.cloud} className="border-b border-line px-5 py-3" />
           <div className="flex-1 space-y-4 overflow-y-auto p-5" aria-live="polite">
             {messages.map((m, i) => (
               <div key={i} className={cn("flex gap-3", m.role === "user" && "justify-end")}>

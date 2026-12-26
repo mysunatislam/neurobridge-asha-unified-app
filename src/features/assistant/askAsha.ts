@@ -1,4 +1,5 @@
 import { api, ApiError, type Credential } from "@/lib/api";
+import { noteAnswer } from "./ai-connection";
 import { readLocal } from "@/lib/storage";
 import { guideAnswer } from "@/lib/guide-answer.js";
 import { urgentCompanionResponse } from "../../../public/app/everyday/companion-safety.js";
@@ -113,7 +114,7 @@ export async function askAsha(
   if (!body.cloud)
     return local("Answered on this device from Asha's guide. Turn on cloud assistance for AI replies.", true);
   try {
-    return await api<ChatReply & InterpretReply>("asha", {
+    const answer = await api<ChatReply & InterpretReply & { orchestration?: { provider?: string } }>("asha", {
       cred,
       body: {
         consent: true,
@@ -135,9 +136,14 @@ export async function askAsha(
             : [],
       },
     });
+    // Greetings and urgent advice come from fixed text, which says nothing about the AI.
+    if (answer.answeredBy === "guide") noteAnswer("guide");
+    else if (answer.orchestration) noteAnswer(answer.orchestration.provider === "backup" ? "backup" : "maira");
+    return answer;
   } catch (error) {
     // Rate limits and rejected sign-ins are worth saying as they are.
     if (error instanceof ApiError && (error.status === 429 || error.status === 401 || error.status === 403)) throw error;
+    noteAnswer("guide");
     return local("Asha's AI could not be reached, so this answer is from Asha's guide on this device.");
   }
 }

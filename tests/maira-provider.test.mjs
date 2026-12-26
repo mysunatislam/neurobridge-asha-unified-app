@@ -325,17 +325,19 @@ test("a failed profile lookup can recover on the next request", async () => {
     fetchImpl: async (_url, options) => {
       if (options.method === "GET") {
         discoveries++;
-        return discoveries === 1
+        // Down for the first request and its second try.
+        return discoveries <= 2
           ? new Response(null, { status: 503 })
           : profileResponse();
       }
       return Response.json({ answer: "Ready" });
     },
+    pause: async () => {},
   });
   await assert.rejects(
     provider.ask(input),
     (error) => error.code === "provider_unavailable",
   );
   assert.equal((await provider.ask(input)).text, "Ready");
-  assert.equal(discoveries, 2);
+  assert.equal(discoveries, 3);
 });

@@ -10,6 +10,7 @@ import { cameraMessage, microphoneMessage } from "./camera-support.js";
 import { BlinkIntent, RAPID_BLINK, CONFIRM_BLINK } from "./blink-intent.js";
 import { SpeechCapture } from "./speech-capture.js";
 import { instantGreeting } from "./fast-reply.js";
+import { mustBeTold, offlineReply } from "./offline-reply.js";
 import { urgentCompanionResponse } from '/app/everyday/companion-safety.js';
 import {
   supportOptions,
@@ -1731,8 +1732,6 @@ function immediateAppGuide(text) {
 async function askAsha(text, options = {}) {
   const urgent = urgentCompanionResponse(text, { mode: options.mode, language: options.language || settings.language });
   if (urgent) return urgent;
-  if (!credential())
-    throw Error("The local demo cannot reach Asha cloud right now. Live camera modules still work; retry when connected.");
   if (!settings.cloud) {
     if (
       !confirm(
@@ -1770,14 +1769,19 @@ async function askAsha(text, options = {}) {
   const chatCredential = credential();
   let reply, responseCredential = chatCredential;
   try {
-    reply = await call("asha", { cred: chatCredential, body: request });
+    // Without a care circle (its session could not be made) Asha is asked as a guest.
+    reply = await call("asha", { cred: chatCredential, body: chatCredential ? request : { ...request, guest: true } });
   } catch (error) {
-    if (error.status !== 401 || !demoSession || view === "caregiver") throw error;
-    if (!(await renewDemoSession(chatCredential))) throw error;
-    responseCredential = patient;
-    reply = await call("asha", { cred: responseCredential, body: request });
+    // A server or connection that is down still gets the person an answer.
+    if (!mustBeTold(error.status)) reply = offlineReply(text, { mode: options.mode, language: request.language });
+    else {
+      if (error.status !== 401 || !demoSession || view === "caregiver") throw error;
+      if (!(await renewDemoSession(chatCredential))) throw error;
+      responseCredential = patient;
+      reply = await call("asha", { cred: responseCredential, body: request });
+    }
   }
-  ashaResponseSessions.set(reply, responseCredential.patientId);
+  ashaResponseSessions.set(reply, responseCredential?.patientId ?? personalId());
   if (reply.reply) {
     conversation.push(
       { role: "user", text },
@@ -1818,7 +1822,12 @@ $("chatForm").onsubmit = async (e) => {
     p.textContent = d.reply;
     if (!presentAshaActions(d, p, context) && !gate.pending && !calibration)
       say(d.reply, { language: d.language });
-    $("cloudBadge").textContent = "Asha connected";
+    $("cloudBadge").textContent =
+      d.answeredBy === "guide"
+        ? "AI unavailable: Asha's guide"
+        : d.orchestration?.provider === "backup"
+          ? "Asha connected (backup)"
+          : "Asha connected";
   } catch (err) {
     p.textContent = err.message;
     $("cloudBadge").textContent =

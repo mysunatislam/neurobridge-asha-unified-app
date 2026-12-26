@@ -6,6 +6,7 @@ import { Panel } from "@/components/dashboard/Panel";
 import { StatusPill } from "@/components/dashboard/StatusPill";
 import { Button } from "@/components/ui/Button";
 import { MicIcon } from "@/components/ui/icons";
+import { AiStatus } from "@/features/assistant/AiStatus";
 import { askAsha, type InterpretReply } from "@/features/assistant/askAsha";
 import { useActiveModule } from "@/features/perception/PerceptionProvider";
 import { useRequests } from "@/features/requests/RequestProvider";
@@ -112,6 +113,7 @@ export default function SenseAssistPage() {
           <Button className="mt-4" onClick={clarify} disabled={!speech.text.trim() || busy}>
             {busy ? "Asha is listening to your meaning…" : "Clarify with Asha"}
           </Button>
+          <AiStatus cloud={settings.cloud} className="mt-4" />
           {error && <p className="mt-3 text-sm text-danger">{error}</p>}
         </Panel>
 

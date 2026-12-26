@@ -8,6 +8,14 @@ const DISCOVERY_TIMEOUT_MS = 5000;
 // at 25 s, so the provider's own timeout is what the person hears — a clear
 // "the cloud is busy" rather than a bare server timeout.
 const PROVIDER_TIMEOUT_MS = 25000;
+// One more try after a dropped connection or a 5xx, when there is time for it. A timeout is not
+// tried again (the person has already waited), nor is a rejected key or a busy service.
+const RETRY_PAUSE_MS = 400;
+const RETRY_NEEDS_MS = 3000;
+const TRANSIENT = new Set(["connection_failed", "provider_unavailable"]);
+// A profile list that loaded before is still used this long when loading it again fails.
+const STALE_PROFILES_MS = 24 * 60 * 60 * 1000;
+const CHECK_TTL_MS = 60 * 1000;
 const ROUTES = Object.freeze({
   conversation: {
     name: "ashagemini",
@@ -104,20 +112,46 @@ function checkStatus(response) {
   );
 }
 
+/**
+ * A setting as it was meant. Keys are pasted into a dashboard or piped into a command, and arrive
+ * with a line break or quotes around them: the first makes every request fail before it is sent, the
+ * second makes the service reject a key that is right.
+ */
+const setting = (value) => String(value ?? "").trim().replace(/^(["'])(.*)\1$/s, "$2").trim();
+const sameName = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
 export function createMairaProvider({
   env = process.env,
   fetchImpl = fetch,
   now = Date.now,
+  pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 } = {}) {
   let cachedProfiles = null;
   let cacheUntil = 0;
+  let loadedAt = 0;
   let lookup = null;
+  let checked = null;
+  /** The last thing that happened on a real question: null, or { ok, code, at }. Never any text. */
+  let last = null;
 
+  const configured = () => Boolean(setting(env.MAIRA_API_KEY) && setting(env.MAIRA_PROJECT_KEY));
   const headers = () => ({
     "content-type": "application/json",
-    "api-key": env.MAIRA_API_KEY,
-    "project-key": env.MAIRA_PROJECT_KEY,
+    "api-key": setting(env.MAIRA_API_KEY),
+    "project-key": setting(env.MAIRA_PROJECT_KEY),
   });
+
+  /** Runs attempt(msLeft), and once more after a passing fault if the time allows. */
+  async function withRetry(attempt, deadline, signal) {
+    try {
+      return await attempt(Math.max(1, deadline - now()));
+    } catch (error) {
+      if (!TRANSIENT.has(error?.code) || signal?.aborted || deadline - now() < RETRY_NEEDS_MS) throw error;
+      await pause(RETRY_PAUSE_MS);
+      if (signal?.aborted) throw cancelled();
+      return attempt(Math.max(1, deadline - now()));
+    }
+  }
 
   async function requestJson(url, options, timeoutMs, signal) {
     try {
@@ -149,16 +183,21 @@ export function createMairaProvider({
     }
   }
 
-  function profiles() {
-    if (cachedProfiles && now() < cacheUntil)
+  /** The account's AI profiles. `fresh` asks the service again and never answers from memory. */
+  function profiles({ fresh = false } = {}) {
+    if (!fresh && cachedProfiles && now() < cacheUntil)
       return Promise.resolve(cachedProfiles);
-    if (lookup) return lookup;
+    if (lookup) return fresh ? lookup : lookup.catch(remembered);
     lookup = (async () => {
       try {
-        const data = await requestJson(
-          `${BASE}/v1/gpt/profiles?start=0&size=100`,
-          { method: "GET", headers: headers() },
-          DISCOVERY_TIMEOUT_MS,
+        const data = await withRetry(
+          (left) =>
+            requestJson(
+              `${BASE}/v1/gpt/profiles?start=0&size=100`,
+              { method: "GET", headers: headers() },
+              left,
+            ),
+          now() + DISCOVERY_TIMEOUT_MS,
         );
         const available = data?.detail?.response?.profiles;
         if (!Array.isArray(available))
@@ -176,16 +215,61 @@ export function createMairaProvider({
             typeof profile.model === "string" &&
             profile.model.trim(),
         );
-        cacheUntil = now() + PROFILE_TTL_MS;
+        loadedAt = now();
+        cacheUntil = loadedAt + PROFILE_TTL_MS;
         return cachedProfiles;
       } finally {
         lookup = null;
       }
     })();
-    return lookup;
+    return fresh ? lookup : lookup.catch(remembered);
+  }
+  /** The list could not be loaded again: the one from earlier today still names the right profiles. */
+  function remembered(error) {
+    if (cachedProfiles && error?.code !== "credentials_rejected" && now() - loadedAt < STALE_PROFILES_MS) return cachedProfiles;
+    throw error;
   }
 
-  async function ask({
+  /**
+   * The profile for a task: the one named in the settings, else this app's own profile by name. The
+   * expected model is preferred. When the team has since moved that same profile to a newer model, it is
+   * still the profile they chose, so it is used, and replies report the model that really answered.
+   */
+  function choose(available, task) {
+    const route = ROUTES[task];
+    const override = setting(env[route.envKey]) || (task === "conversation" ? setting(env.MAIRA_GPT_PROFILE_ID) : "");
+    if (override) {
+      const profile = available.find((item) => item.id === override);
+      return { profile, match: profile ? "ready" : "missing" };
+    }
+    // The dedicated app profile has a short output budget and no duplicate
+    // provider-side history, language detection or retrieval. App-owned RAG,
+    // task routing and tool verification remain unchanged. Shared profiles
+    // are never modified; keep the original as an explicit compatibility path.
+    const names = [route.fastName, route.name].filter(Boolean);
+    for (const name of names) {
+      const profile = available.find((item) => sameName(item.name, name) && item.model === route.model);
+      if (profile) return { profile, match: "ready" };
+    }
+    for (const name of names) {
+      const profile = available.find((item) => sameName(item.name, name));
+      if (profile) return { profile, match: "model_changed" };
+    }
+    return { profile: undefined, match: "missing" };
+  }
+
+  async function ask(request = {}) {
+    try {
+      const answer = await askOnce(request);
+      last = { ok: true, code: null, at: now() };
+      return answer;
+    } catch (error) {
+      if (!["cancelled", "invalid_request"].includes(error?.code)) last = { ok: false, code: error?.code ?? "unknown", at: now() };
+      throw error;
+    }
+  }
+
+  async function askOnce({
     task = "conversation",
     query,
     patientId,
@@ -211,31 +295,22 @@ export function createMairaProvider({
         "Asha needs a valid task, message, and session.",
         400,
       );
-    if (!env.MAIRA_API_KEY || !env.MAIRA_PROJECT_KEY)
+    if (!configured())
       throw new MairaProviderError(
         "not_configured",
         "Asha cloud connection is not configured.",
         503,
       );
 
-    const route = ROUTES[task];
-    const override =
-      env[route.envKey] ||
-      (task === "conversation" ? env.MAIRA_GPT_PROFILE_ID : undefined);
+    // One budget for everything below: loading the profiles, the question and a second try.
+    const deadline = started + Math.max(1000, Math.min(PROVIDER_TIMEOUT_MS, Number(timeoutMs) || PROVIDER_TIMEOUT_MS));
     // A caller may stop waiting, but cannot cancel another caller's discovery.
     const available = await bounded(
       () => profiles(),
-      DISCOVERY_TIMEOUT_MS,
+      Math.max(1, Math.min(DISCOVERY_TIMEOUT_MS + 100, deadline - now())),
       signal,
     );
-    // The dedicated app profile has a short output budget and no duplicate
-    // provider-side history, language detection or retrieval. App-owned RAG,
-    // task routing and tool verification remain unchanged. Shared profiles
-    // are never modified; keep the original as an explicit compatibility path.
-    const profile = override
-      ? available.find((item) => item.id === override)
-      : available.find((item) => item.name === route.fastName && item.model === route.model)
-        || available.find((item) => item.name === route.name && item.model === route.model);
+    const { profile } = choose(available, task);
     if (!profile)
       throw new MairaProviderError(
         "model_unavailable",
@@ -243,31 +318,27 @@ export function createMairaProvider({
         503,
       );
 
-    const data = await requestJson(
-      `${BASE}/v1/maira/ask`,
-      {
-        method: "POST",
-        headers: headers(),
-        body: JSON.stringify({
-          user_id: "asha-live-" + patientId,
-          query,
-          conversation_type: "chat",
-          gpt_profile_id: profile.id,
-          top_k: 1,
-          is_keyword_enabled: false,
-          // Omit for mixed/auto: these are app options, not language codes.
-          ...(["en", "bn"].includes(language) ? { language } : {}),
-          conversation_metadata: {
-            source: "asha-live",
-            module: String(module).slice(0, 40),
-            task,
-            language,
-          },
-        }),
-      },
-      Math.max(1000, Math.min(PROVIDER_TIMEOUT_MS, Number(timeoutMs) || PROVIDER_TIMEOUT_MS)),
-      signal,
-    );
+    const question = {
+      method: "POST",
+      headers: headers(),
+      body: JSON.stringify({
+        user_id: "asha-live-" + patientId,
+        query,
+        conversation_type: "chat",
+        gpt_profile_id: profile.id,
+        top_k: 1,
+        is_keyword_enabled: false,
+        // Omit for mixed/auto: these are app options, not language codes.
+        ...(["en", "bn"].includes(language) ? { language } : {}),
+        conversation_metadata: {
+          source: "asha-live",
+          module: String(module).slice(0, 40),
+          task,
+          language,
+        },
+      }),
+    };
+    const data = await withRetry((left) => requestJson(`${BASE}/v1/maira/ask`, question, left, signal), deadline, signal);
     const text = data?.detail?.response ?? data?.response ?? data?.answer;
     if (typeof text !== "string" || !text.trim())
       throw new MairaProviderError(
@@ -288,14 +359,30 @@ export function createMairaProvider({
   // setup. Errors are deliberately ignored: ask() repeats the lookup and
   // reports a sanitized error if discovery is still unavailable.
   function warm() {
-    if (!env.MAIRA_API_KEY || !env.MAIRA_PROJECT_KEY) return;
+    if (!configured()) return;
     profiles().catch(() => {});
   }
 
-  return {
-    ask,
-    warm,
-    configured: () => Boolean(env.MAIRA_API_KEY && env.MAIRA_PROJECT_KEY),
-    kind: "maira",
-  };
+  /**
+   * Whether MAIRA accepts the key and has a profile for each task, asked of the service itself (at most
+   * once a minute) without sending a question. Codes and task names only: no key, ID or upstream text.
+   */
+  function check() {
+    if (checked && now() - checked.at < CHECK_TTL_MS) return checked.result;
+    const result = (async () => {
+      if (!configured()) return { ok: false, code: "not_configured", tasks: {} };
+      try {
+        const available = await profiles({ fresh: true });
+        const tasks = Object.fromEntries(Object.keys(ROUTES).map((task) => [task, choose(available, task).match]));
+        const ok = Object.values(tasks).some((match) => match !== "missing");
+        return { ok, code: ok ? null : "model_unavailable", tasks };
+      } catch (error) {
+        return { ok: false, code: error?.code ?? "unknown", tasks: {} };
+      }
+    })();
+    checked = { at: now(), result };
+    return result;
+  }
+
+  return { ask, warm, check, configured, last: () => last, kind: "maira" };
 }

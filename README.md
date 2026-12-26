@@ -157,7 +157,7 @@ The server retrieves short, relevant excerpts from the `okf/` knowledge bundle a
 
 The only AI-proposed actions are an optional module suggestion and a caregiver-request proposal. A request still needs the separate patient confirmation before any event is sent. Negated, hypothetical and ambiguous needs do not propose requests. Response Details displays the selected model, retrieved excerpts and checks. The orchestration is implemented by this app around Maira's text API; it does not claim undocumented native tool-calling support.
 
-Keys and profile IDs remain server-side. Optional profile overrides are `MAIRA_CHAT_PROFILE_ID`, `MAIRA_SPEECH_PROFILE_ID` and `MAIRA_BILINGUAL_PROFILE_ID`. Legacy `MAIRA_GPT_PROFILE_ID` applies only to chat. A missing selected model returns an explicit error. Confirmed speech wording stays scoped to the current patient and is sent only when cloud assistance is enabled.
+Keys and profile IDs remain server-side. Optional profile overrides are `MAIRA_CHAT_PROFILE_ID`, `MAIRA_SPEECH_PROFILE_ID` and `MAIRA_BILINGUAL_PROFILE_ID`. Legacy `MAIRA_GPT_PROFILE_ID` applies only to chat. A profile that is missing returns an explicit error; one that has been moved to another model is still used, and the reply reports the model that really answered. A dropped connection or 5xx is tried once more, and when MAIRA cannot answer the backup route does (if set up), then Asha's own guide. `/api/health?check=ai` says whether MAIRA accepts the server's key, and `npm run maira:check` shows which step fails. Confirmed speech wording stays scoped to the current patient and is sent only when cloud assistance is enabled.
 
 ## Important current limits
 

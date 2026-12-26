@@ -363,10 +363,12 @@ function orchestration(
   citationCount = 0,
 ) {
   const local = generated?.profileName === "ollama-local";
+  // MAIRA did not answer this one: say so, and why, rather than crediting it with the backup's reply.
+  const backup = !local && ["gemini", "ai-gateway"].includes(generated?.profileName);
   return {
     task,
     model: generated?.model,
-    ...(local ? { provider: "ollama-local" } : {}),
+    ...(local ? { provider: "ollama-local" } : backup ? { provider: "backup" } : {}),
     ...(generated?.fallback ? { fallback: true } : {}),
     ...(generated?.rerouted ? { rerouted: true } : {}),
     verified,
@@ -377,8 +379,9 @@ function orchestration(
         status: "completed",
         resultCount: sourceCount,
       },
+      ...(backup ? [{ tool: "maira_generate", status: "failed", code: generated.mairaCode || "unknown" }] : []),
       {
-        tool: local ? "local_generate" : "maira_generate",
+        tool: local ? "local_generate" : backup ? "backup_generate" : "maira_generate",
         status: "completed",
       },
       {
